@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Cloud Gaming Hub</string>
+    <string name="accessibility_service_label">Cloud Gaming Hub Guide Button Overlay</string>
+    <string name="accessibility_service_description">Optional helper that intercepts the controller Home/Guide button (KEYCODE_BUTTON_MODE) to toggle the slide-in Quick Overlay on tablets whose OS reserves the Guide key. The Menu/Start button is always left untouched for games.</string>
+    <string name="notification_channel_stream">Active Stream &amp; Haptics</string>
+    <string name="notification_channel_stream_desc">Shows live cloud stream telemetry and keeps Audio-to-Haptics synthesis running.</string>
+    <string name="notification_channel_updates">Catalog &amp; App Updates</string>
+    <string name="notification_channel_updates_desc">Notifies when new cloud games or GitHub APK releases are available.</string>
+</resources>

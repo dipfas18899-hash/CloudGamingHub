@@ -1,0 +1,408 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-31T00:00:00Z",
+  "sourceSummary": "Curated India Cloud Catalog (Xbox Cloud Gaming, GeForce NOW, OnePlay, JioGames Cloud)",
+  "games": [
+    {
+      "id": "forza-horizon-5",
+      "title": "Forza Horizon 5",
+      "studio": "Playground Games",
+      "genre": "Open World Racing",
+      "description": "Explore the vibrant and ever-evolving open-world landscapes of Mexico in hundreds of the world's greatest cars.",
+      "providers": ["XBOX_CLOUD", "ONEPLAY"],
+      "launchUrls": {
+        "XBOX_CLOUD": "https://www.xbox.com/en-IN/play/games/forza-horizon-5/9NKX70BBCDRN",
+        "ONEPLAY": "https://www.oneplay.in/dashboard"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1551360/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1551360/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1551360/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/1551360/header.jpg",
+        "https://cdn.akamai.steamstatic.com/steam/apps/1551360/library_600x900.jpg"
+      ],
+      "accentColorHex": "#FF4F38",
+      "resolutionLabel": "1080p 60FPS",
+      "regionLabel": "India West",
+      "steamAppId": 1551360
+    },
+    {
+      "id": "cyberpunk-2077",
+      "title": "Cyberpunk 2077",
+      "studio": "CD PROJEKT RED",
+      "genre": "Action RPG",
+      "description": "An open-world action-adventure RPG set in the megalopolis of Night City.",
+      "providers": ["GEFORCE_NOW", "ONEPLAY"],
+      "launchUrls": {
+        "GEFORCE_NOW": "https://play.geforcenow.com",
+        "ONEPLAY": "https://www.oneplay.in/dashboard"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1091500/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1091500/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1091500/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/1091500/header.jpg",
+        "https://cdn.akamai.steamstatic.com/steam/apps/1091500/library_600x900.jpg"
+      ],
+      "accentColorHex": "#F5D90A",
+      "resolutionLabel": "4K 60FPS",
+      "regionLabel": "Singapore / IN",
+      "steamAppId": 1091500
+    },
+    {
+      "id": "elden-ring",
+      "title": "Elden Ring",
+      "studio": "FromSoftware",
+      "genre": "Action RPG",
+      "description": "Rise, Tarnished, and be guided by grace to brandish the power of the Elden Ring.",
+      "providers": ["GEFORCE_NOW", "ONEPLAY"],
+      "launchUrls": {
+        "GEFORCE_NOW": "https://play.geforcenow.com",
+        "ONEPLAY": "https://www.oneplay.in/dashboard"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1245620/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1245620/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1245620/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/1245620/header.jpg",
+        "https://cdn.akamai.steamstatic.com/steam/apps/1245620/library_600x900.jpg"
+      ],
+      "accentColorHex": "#C8A656",
+      "resolutionLabel": "1080p 60FPS",
+      "regionLabel": "India West",
+      "steamAppId": 1245620
+    },
+    {
+      "id": "halo-infinite",
+      "title": "Halo Infinite",
+      "studio": "Halo Studios",
+      "genre": "Shooter",
+      "description": "Step into the armor of humanity's greatest hero to battle the Banished on Zeta Halo.",
+      "providers": ["XBOX_CLOUD", "GEFORCE_NOW"],
+      "launchUrls": {
+        "XBOX_CLOUD": "https://www.xbox.com/en-IN/play/games/halo-infinite/9NP1P1WFS0LB",
+        "GEFORCE_NOW": "https://play.geforcenow.com"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1240440/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1240440/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1240440/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/1240440/header.jpg"
+      ],
+      "accentColorHex": "#54B9A8",
+      "resolutionLabel": "1080p 60FPS",
+      "regionLabel": "India Edge",
+      "steamAppId": 1240440
+    },
+    {
+      "id": "hades-ii",
+      "title": "Hades II",
+      "studio": "Supergiant Games",
+      "genre": "Action Roguelike",
+      "description": "Battle beyond the Underworld using dark sorcery to take on the Titan of Time.",
+      "providers": ["GEFORCE_NOW", "ONEPLAY"],
+      "launchUrls": {
+        "GEFORCE_NOW": "https://play.geforcenow.com",
+        "ONEPLAY": "https://www.oneplay.in/dashboard"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1145350/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1145350/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1145350/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/1145350/header.jpg"
+      ],
+      "accentColorHex": "#2CE684",
+      "resolutionLabel": "1080p 120FPS",
+      "regionLabel": "India West",
+      "steamAppId": 1145350
+    },
+    {
+      "id": "dead-cells",
+      "title": "Dead Cells",
+      "studio": "Motion Twin",
+      "genre": "Action Platformer",
+      "description": "A rogue-lite, metroidvania inspired action-platformer with crisp combat and zero checkpoints.",
+      "providers": ["XBOX_CLOUD", "JIOGAMES"],
+      "launchUrls": {
+        "XBOX_CLOUD": "https://www.xbox.com/en-IN/play/games/dead-cells/BQSCNS1T8PHQ",
+        "JIOGAMES": "https://cloud.jiogames.com"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/588650/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/588650/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/588650/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/588650/header.jpg"
+      ],
+      "accentColorHex": "#26B7E8",
+      "resolutionLabel": "1080p 60FPS",
+      "regionLabel": "India West",
+      "steamAppId": 588650
+    },
+    {
+      "id": "starfield",
+      "title": "Starfield",
+      "studio": "Bethesda Game Studios",
+      "genre": "Space RPG",
+      "description": "Create any character you want and explore with unparalleled freedom among the stars.",
+      "providers": ["XBOX_CLOUD"],
+      "launchUrls": {
+        "XBOX_CLOUD": "https://www.xbox.com/en-IN/play/games/starfield/9NCJSXWZTP88"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1716740/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1716740/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1716740/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/1716740/header.jpg"
+      ],
+      "accentColorHex": "#4B7BD9",
+      "resolutionLabel": "1080p 60FPS",
+      "regionLabel": "India Edge",
+      "steamAppId": 1716740
+    },
+    {
+      "id": "the-witcher-3",
+      "title": "The Witcher 3: Wild Hunt",
+      "studio": "CD PROJEKT RED",
+      "genre": "Action RPG",
+      "description": "You are Geralt of Rivia, mercenary monster slayer hunting the Child of Prophecy.",
+      "providers": ["GEFORCE_NOW", "ONEPLAY"],
+      "launchUrls": {
+        "GEFORCE_NOW": "https://play.geforcenow.com",
+        "ONEPLAY": "https://www.oneplay.in/dashboard"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/292030/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/292030/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/292030/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/292030/header.jpg"
+      ],
+      "accentColorHex": "#E04747",
+      "resolutionLabel": "4K 60FPS",
+      "regionLabel": "India West",
+      "steamAppId": 292030
+    },
+    {
+      "id": "stray",
+      "title": "Stray",
+      "studio": "BlueTwelve Studio",
+      "genre": "Adventure",
+      "description": "Lost, alone and separated from family, a stray cat must untangle an ancient mystery.",
+      "providers": ["GEFORCE_NOW", "ONEPLAY"],
+      "launchUrls": {
+        "GEFORCE_NOW": "https://play.geforcenow.com",
+        "ONEPLAY": "https://www.oneplay.in/dashboard"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1332010/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1332010/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1332010/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/1332010/header.jpg"
+      ],
+      "accentColorHex": "#E87A35",
+      "resolutionLabel": "1080p 60FPS",
+      "regionLabel": "India West",
+      "steamAppId": 1332010
+    },
+    {
+      "id": "marvels-spider-man",
+      "title": "Marvel's Spider-Man Remastered",
+      "studio": "Insomniac Games",
+      "genre": "Action",
+      "description": "Swing through Marvel's New York as an experienced Peter Parker fighting iconic villains.",
+      "providers": ["ONEPLAY", "GEFORCE_NOW"],
+      "launchUrls": {
+        "ONEPLAY": "https://www.oneplay.in/dashboard",
+        "GEFORCE_NOW": "https://play.geforcenow.com"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1817070/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1817070/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1817070/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/1817070/header.jpg"
+      ],
+      "accentColorHex": "#FE2142",
+      "resolutionLabel": "1080p 60FPS",
+      "regionLabel": "Mumbai",
+      "steamAppId": 1817070
+    },
+    {
+      "id": "baldurs-gate-3",
+      "title": "Baldur's Gate 3",
+      "studio": "Larian Studios",
+      "genre": "RPG",
+      "description": "Gather your party and return to the Forgotten Realms in a tale of fellowship and betrayal.",
+      "providers": ["GEFORCE_NOW", "ONEPLAY"],
+      "launchUrls": {
+        "GEFORCE_NOW": "https://play.geforcenow.com",
+        "ONEPLAY": "https://www.oneplay.in/dashboard"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1086940/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1086940/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1086940/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/1086940/header.jpg"
+      ],
+      "accentColorHex": "#B6733A",
+      "resolutionLabel": "4K 60FPS",
+      "regionLabel": "Singapore",
+      "steamAppId": 1086940
+    },
+    {
+      "id": "apex-legends",
+      "title": "Apex Legends",
+      "studio": "Respawn Entertainment",
+      "genre": "Shooter",
+      "description": "Conquer with character in a free-to-play Hero Shooter across changing arenas.",
+      "providers": ["GEFORCE_NOW", "ONEPLAY", "JIOGAMES"],
+      "launchUrls": {
+        "GEFORCE_NOW": "https://play.geforcenow.com",
+        "ONEPLAY": "https://www.oneplay.in/dashboard",
+        "JIOGAMES": "https://cloud.jiogames.com"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1172470/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1172470/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1172470/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/1172470/header.jpg"
+      ],
+      "accentColorHex": "#D93B3B",
+      "resolutionLabel": "1080p 120FPS",
+      "regionLabel": "Mumbai",
+      "steamAppId": 1172470
+    },
+    {
+      "id": "red-dead-redemption-2",
+      "title": "Red Dead Redemption 2",
+      "studio": "Rockstar Games",
+      "genre": "Action Adventure",
+      "description": "Winner of over 175 Game of the Year Awards, an epic tale of outlaw life in America.",
+      "providers": ["ONEPLAY", "JIOGAMES"],
+      "launchUrls": {
+        "ONEPLAY": "https://www.oneplay.in/dashboard",
+        "JIOGAMES": "https://cloud.jiogames.com"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1174180/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1174180/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1174180/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/1174180/header.jpg"
+      ],
+      "accentColorHex": "#C83424",
+      "resolutionLabel": "1080p 60FPS",
+      "regionLabel": "Mumbai",
+      "steamAppId": 1174180
+    },
+    {
+      "id": "control-ultimate",
+      "title": "Control Ultimate Edition",
+      "studio": "Remedy Entertainment",
+      "genre": "Action Shooter",
+      "description": "Master supernatural abilities and shifting weaponry inside the Oldest House.",
+      "providers": ["GEFORCE_NOW", "XBOX_CLOUD", "JIOGAMES"],
+      "launchUrls": {
+        "GEFORCE_NOW": "https://play.geforcenow.com",
+        "XBOX_CLOUD": "https://www.xbox.com/en-IN/play",
+        "JIOGAMES": "https://cloud.jiogames.com"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/870780/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/870780/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/870780/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/870780/header.jpg"
+      ],
+      "accentColorHex": "#FF3B30",
+      "resolutionLabel": "1080p 60FPS",
+      "regionLabel": "Pune",
+      "steamAppId": 870780
+    },
+    {
+      "id": "rocket-league",
+      "title": "Rocket League",
+      "studio": "Psyonix",
+      "genre": "Racing Sports",
+      "description": "High-powered hybrid of arcade-style soccer and vehicular mayhem.",
+      "providers": ["GEFORCE_NOW", "JIOGAMES"],
+      "launchUrls": {
+        "GEFORCE_NOW": "https://play.geforcenow.com",
+        "JIOGAMES": "https://cloud.jiogames.com"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/252950/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/252950/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/252950/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/252950/header.jpg"
+      ],
+      "accentColorHex": "#26B7E8",
+      "resolutionLabel": "1080p 120FPS",
+      "regionLabel": "India West",
+      "steamAppId": 252950
+    },
+    {
+      "id": "counter-strike-2",
+      "title": "Counter-Strike 2",
+      "studio": "Valve",
+      "genre": "Tactical Shooter",
+      "description": "The largest technical leap forward in Counter-Strike's history.",
+      "providers": ["GEFORCE_NOW", "ONEPLAY"],
+      "launchUrls": {
+        "GEFORCE_NOW": "https://play.geforcenow.com",
+        "ONEPLAY": "https://www.oneplay.in/dashboard"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/730/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/730/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/730/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/730/header.jpg"
+      ],
+      "accentColorHex": "#F5A623",
+      "resolutionLabel": "1080p 120FPS",
+      "regionLabel": "Mumbai",
+      "steamAppId": 730
+    },
+    {
+      "id": "lies-of-p",
+      "title": "Lies of P",
+      "studio": "NEOWIZ",
+      "genre": "Action RPG",
+      "description": "A thrilling soulslike set in the dark Belle Epoque city of Krat.",
+      "providers": ["XBOX_CLOUD", "ONEPLAY"],
+      "launchUrls": {
+        "XBOX_CLOUD": "https://www.xbox.com/en-IN/play",
+        "ONEPLAY": "https://www.oneplay.in/dashboard"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1627720/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1627720/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/1627720/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/1627720/header.jpg"
+      ],
+      "accentColorHex": "#3970A8",
+      "resolutionLabel": "1080p 60FPS",
+      "regionLabel": "India West",
+      "steamAppId": 1627720
+    },
+    {
+      "id": "f1-24",
+      "title": "EA SPORTS F1 24",
+      "studio": "Codemasters",
+      "genre": "Racing",
+      "description": "Drive like the greatest in the official FIA Formula One World Championship.",
+      "providers": ["XBOX_CLOUD", "ONEPLAY", "JIOGAMES"],
+      "launchUrls": {
+        "XBOX_CLOUD": "https://www.xbox.com/en-IN/play",
+        "ONEPLAY": "https://www.oneplay.in/dashboard",
+        "JIOGAMES": "https://cloud.jiogames.com"
+      },
+      "heroUrl": "https://cdn.akamai.steamstatic.com/steam/apps/2488620/library_hero.jpg",
+      "logoUrl": "https://cdn.akamai.steamstatic.com/steam/apps/2488620/logo.png",
+      "coverUrl": "https://cdn.akamai.steamstatic.com/steam/apps/2488620/header.jpg",
+      "altCoverUrls": [
+        "https://cdn.akamai.steamstatic.com/steam/apps/2488620/header.jpg"
+      ],
+      "accentColorHex": "#FE2142",
+      "resolutionLabel": "1080p 60FPS",
+      "regionLabel": "Mumbai",
+      "steamAppId": 2488620
+    }
+  ]
+}

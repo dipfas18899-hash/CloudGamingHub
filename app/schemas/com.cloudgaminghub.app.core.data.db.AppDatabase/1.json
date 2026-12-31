@@ -1,0 +1,257 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "649aca763328ab94aa894b79017963de",
+    "entities": [
+      {
+        "tableName": "games",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `studio` TEXT NOT NULL, `genre` TEXT NOT NULL, `description` TEXT NOT NULL, `primaryProviderId` TEXT NOT NULL, `availableProvidersCsv` TEXT NOT NULL, `launchUrlsJson` TEXT NOT NULL, `packageName` TEXT, `heroUrl` TEXT NOT NULL, `logoUrl` TEXT NOT NULL, `coverUrl` TEXT NOT NULL, `altCoverUrlsJson` TEXT NOT NULL, `selectedArtworkIndex` INTEGER NOT NULL, `accentColorHex` INTEGER NOT NULL, `resolutionLabel` TEXT NOT NULL, `regionLabel` TEXT NOT NULL, `estimatedPingMs` INTEGER, `playtimeMinutes` INTEGER NOT NULL, `lastPlayedEpochMs` INTEGER NOT NULL, `isFavorite` INTEGER NOT NULL, `isInstalled` INTEGER NOT NULL, `hapticPresetId` TEXT NOT NULL, `userOverrodeProvider` INTEGER NOT NULL, `userOverrodeHaptic` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "studio",
+            "columnName": "studio",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "genre",
+            "columnName": "genre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "description",
+            "columnName": "description",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "primaryProviderId",
+            "columnName": "primaryProviderId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "availableProvidersCsv",
+            "columnName": "availableProvidersCsv",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "launchUrlsJson",
+            "columnName": "launchUrlsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "packageName",
+            "columnName": "packageName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "heroUrl",
+            "columnName": "heroUrl",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "logoUrl",
+            "columnName": "logoUrl",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "coverUrl",
+            "columnName": "coverUrl",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "altCoverUrlsJson",
+            "columnName": "altCoverUrlsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "selectedArtworkIndex",
+            "columnName": "selectedArtworkIndex",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accentColorHex",
+            "columnName": "accentColorHex",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "resolutionLabel",
+            "columnName": "resolutionLabel",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "regionLabel",
+            "columnName": "regionLabel",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "estimatedPingMs",
+            "columnName": "estimatedPingMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "playtimeMinutes",
+            "columnName": "playtimeMinutes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastPlayedEpochMs",
+            "columnName": "lastPlayedEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isFavorite",
+            "columnName": "isFavorite",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isInstalled",
+            "columnName": "isInstalled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hapticPresetId",
+            "columnName": "hapticPresetId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userOverrodeProvider",
+            "columnName": "userOverrodeProvider",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userOverrodeHaptic",
+            "columnName": "userOverrodeHaptic",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "controller_profiles",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `globalHapticStrength` REAL NOT NULL, `triggerImpulseEnabled` INTEGER NOT NULL, `triggerImpulseStrength` REAL NOT NULL, `vibrationProfileId` TEXT NOT NULL, `leftStickDeadzone` REAL NOT NULL, `rightStickDeadzone` REAL NOT NULL, `triggerSensitivity` REAL NOT NULL, `invertAxes` INTEGER NOT NULL, `audioToHapticsEnabled` INTEGER NOT NULL, `audioCutoffHz` REAL NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "globalHapticStrength",
+            "columnName": "globalHapticStrength",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "triggerImpulseEnabled",
+            "columnName": "triggerImpulseEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "triggerImpulseStrength",
+            "columnName": "triggerImpulseStrength",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vibrationProfileId",
+            "columnName": "vibrationProfileId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "leftStickDeadzone",
+            "columnName": "leftStickDeadzone",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rightStickDeadzone",
+            "columnName": "rightStickDeadzone",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "triggerSensitivity",
+            "columnName": "triggerSensitivity",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "invertAxes",
+            "columnName": "invertAxes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "audioToHapticsEnabled",
+            "columnName": "audioToHapticsEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "audioCutoffHz",
+            "columnName": "audioCutoffHz",
+            "affinity": "REAL",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '649aca763328ab94aa894b79017963de')"
+    ]
+  }
+}

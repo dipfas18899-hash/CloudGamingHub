@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="24"
+        android:translateY="24"
+        android:scaleX="2.5"
+        android:scaleY="2.5">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M17.2,8.6C16.7,6.0 14.5,4.0 11.8,4.0C9.6,4.0 7.7,5.3 6.8,7.2C4.7,7.5 3.1,9.2 3.0,11.3C4.0,10.2 5.4,9.5 7.0,9.5H17.0C18.5,9.5 19.9,10.1 20.9,11.1C20.6,9.7 19.1,8.7 17.2,8.6Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M7.0,10.7H17.0C19.5,10.7 21.4,12.6 21.7,15.1L22.0,17.4C22.2,18.9 21.1,20.2 19.6,20.2C18.6,20.2 17.7,19.7 17.2,18.8L16.3,17.4C15.9,16.8 15.2,16.4 14.5,16.4H9.5C8.8,16.4 8.1,16.8 7.7,17.4L6.8,18.8C6.3,19.7 5.4,20.2 4.4,20.2C2.9,20.2 1.8,18.9 2.0,17.4L2.3,15.1C2.6,12.6 4.5,10.7 7.0,10.7Z M7.1,12.4V13.6H5.9V14.8H7.1V16.0H8.3V14.8H9.5V13.6H8.3V12.4H7.1Z M16.4,12.6A0.85,0.85 0,1 0,16.4 14.3A0.85,0.85 0,1 0,16.4 12.6Z M18.2,14.2A0.85,0.85 0,1 0,18.2 15.9A0.85,0.85 0,1 0,18.2 14.2Z M14.6,14.2A0.85,0.85 0,1 0,14.6 15.9A0.85,0.85 0,1 0,14.6 14.2Z" />
+    </group>
+</vector>
