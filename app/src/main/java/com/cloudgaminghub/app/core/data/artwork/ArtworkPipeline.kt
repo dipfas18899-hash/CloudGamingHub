@@ -3,6 +3,7 @@ package com.cloudgaminghub.app.core.data.artwork
 import com.cloudgaminghub.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -39,11 +40,11 @@ private data class IgdbGame(
 )
 
 @Serializable
-private data class IgdbImage(@kotlinx.serialization.SerialName("image_id") val imageId: String = "")
+private data class IgdbImage(@SerialName("image_id") val imageId: String = "")
 
 /**
- * Resolves 3 distinct high-resolution assets per game:
- * Wide Hero (text-free banner), Transparent Logo PNG (wordmark), and Square Grid Cover.
+ * Resolves 3 distinct high-resolution assets per game with strict platform-logo rejection:
+ * Wide Hero (text-free banner), Transparent Logo PNG (wordmark), and Card Cover.
  * Uses SteamGridDB API first, then IGDB API fallback.
  */
 class ArtworkPipeline(
@@ -83,7 +84,7 @@ class ArtworkPipeline(
 
         val heroes = fetchSgdbAssets("heroes/game/$gameId?dimensions=1920x620,3840x1240", apiKey)
         val logos = fetchSgdbAssets("logos/game/$gameId", apiKey)
-        val grids = fetchSgdbAssets("grids/game/$gameId?dimensions=512x512,1024x1024", apiKey)
+        val grids = fetchSgdbAssets("grids/game/$gameId?dimensions=600x900,512x512,1024x1024", apiKey)
 
         if (heroes.isEmpty() && logos.isEmpty() && grids.isEmpty()) return null
         ResolvedGameArtwork(
@@ -102,7 +103,9 @@ class ArtworkPipeline(
         okHttpClient.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return emptyList()
             val body = resp.body?.string().orEmpty()
-            json.decodeFromString<SgdbAssetsResponse>(body).data.map { it.url }.filter { it.isNotBlank() }
+            json.decodeFromString<SgdbAssetsResponse>(body).data
+                .map { ArtworkLogoFilter.normalizeHttpsUrl(it.url) }
+                .filter { ArtworkLogoFilter.isValidGameArtwork(it) }
         }
     }.getOrDefault(emptyList())
 
@@ -119,12 +122,12 @@ class ArtworkPipeline(
             val body = resp.body?.string().orEmpty()
             val game = json.decodeFromString<List<IgdbGame>>(body).firstOrNull() ?: return null
             val coverUrl = game.cover?.imageId?.takeIf { it.isNotBlank() }?.let {
-                "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/$it.jpg"
+                ArtworkLogoFilter.normalizeHttpsUrl("https://images.igdb.com/igdb/image/upload/t_cover_big_2x/$it.jpg")
             }.orEmpty()
             val heroUrls = game.artworks.mapNotNull { art ->
                 art.imageId.takeIf { it.isNotBlank() }?.let {
-                    "https://images.igdb.com/igdb/image/upload/t_1080p/$it.jpg"
-                }
+                    ArtworkLogoFilter.normalizeHttpsUrl("https://images.igdb.com/igdb/image/upload/t_1080p/$it.jpg")
+                }?.takeIf { it.isNotBlank() }
             }
             if (coverUrl.isBlank() && heroUrls.isEmpty()) return null
             ResolvedGameArtwork(

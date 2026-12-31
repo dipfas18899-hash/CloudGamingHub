@@ -2,13 +2,13 @@ package com.cloudgaminghub.app.feature.controller
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.cloudgaminghub.app.core.data.controller.ActiveControllerState
 import com.cloudgaminghub.app.core.data.db.ControllerProfileDao
 import com.cloudgaminghub.app.core.data.db.ControllerProfileEntity
 import com.cloudgaminghub.app.core.data.model.ControllerProfile
 import com.cloudgaminghub.app.core.data.model.HapticPreset
 import com.cloudgaminghub.app.core.data.model.NetworkDiagnostics
 import com.cloudgaminghub.app.core.data.network.NetworkTelemetryManager
-import com.cloudgaminghub.app.core.ui.input.ControllerLiveState
 import com.cloudgaminghub.app.core.ui.input.GamepadInputBus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 
 data class ControllerStudioUiState(
     val profile: ControllerProfile = ControllerProfile(),
-    val controllerState: ControllerLiveState = ControllerLiveState(),
+    val controllerState: ActiveControllerState = ActiveControllerState(),
     val network: NetworkDiagnostics = NetworkDiagnostics(),
     val saveBanner: String? = null,
 )
@@ -69,9 +69,7 @@ class ControllerStudioViewModel(
         it.copy(vibrationProfile = preset, triggerImpulseEnabled = preset.impulseEnabled)
     }
 
-    fun testMotors() {
-        hapticsEngine.playTestPulse()
-    }
+    fun testMotors() = hapticsEngine.playTestPulse()
 
     fun saveProfile() {
         viewModelScope.launch {

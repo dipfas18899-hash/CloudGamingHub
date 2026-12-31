@@ -1,9 +1,9 @@
 package com.cloudgaminghub.app.feature.home
 
+import com.cloudgaminghub.app.core.data.controller.ActiveControllerState
 import com.cloudgaminghub.app.core.data.model.Game
 import com.cloudgaminghub.app.core.data.model.LibraryCategory
 import com.cloudgaminghub.app.core.data.model.NetworkDiagnostics
-import com.cloudgaminghub.app.core.ui.input.ControllerLiveState
 
 data class GameShelf(
     val id: String,
@@ -12,16 +12,12 @@ data class GameShelf(
 )
 
 data class HomeUiState(
-    val activeCategory: LibraryCategory = LibraryCategory.ALL_GAMES,
+    val activeCategory: LibraryCategory = LibraryCategory.ALL_CLOUD,
     val shelves: List<GameShelf> = emptyList(),
-    val activeShelfIndex: Int = 0,
-    val focusedCardIndex: Int = 0,
+    val focusedGame: Game? = null,
     val network: NetworkDiagnostics = NetworkDiagnostics(),
-    val controllerState: ControllerLiveState = ControllerLiveState(),
+    val controllerState: ActiveControllerState = ActiveControllerState(),
     val ambientColorHex: Long = 0xFFFF6342L,
-) {
-    val activeShelf: GameShelf? get() = shelves.getOrNull(activeShelfIndex)
-    val focusedGame: Game?
-        get() = activeShelf?.games?.getOrNull(focusedCardIndex)
-            ?: shelves.firstOrNull()?.games?.firstOrNull()
-}
+    val totalCloudCount: Int = 0,
+    val freeCount: Int = 0,
+)

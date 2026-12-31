@@ -1,10 +1,10 @@
 <div align="center">
   <img src="docs/screenshots/playstore-icon-1024.png" alt="Cloud Gaming Hub Icon" width="128" />
   <h1>Cloud Gaming Hub</h1>
-  <p><strong>Native Android 16:10 Landscape Tablet & Controller-First Cloud Gaming Launcher</strong></p>
-  <p>Built with Kotlin, Jetpack Compose, Material 3 Expressive, AGSL Liquid Glass Shaders, Room, DataStore, Coil 3, and Coroutines/Flow.</p>
+  <p><strong>100% Cloud-Only Android 16:10 Tablet & Controller-First Gaming Launcher (v1.1.0)</strong></p>
+  <p>Built with Kotlin, Jetpack Compose, Material 3 Expressive, AGSL Liquid Glass Shaders, Room v2, DataStore, Coil 3, and Coroutines/Flow.</p>
   <p>
-    <a href="https://github.com/dipfas18899-hash/CloudGamingHub/releases/latest"><strong>Download Latest APK</strong></a>
+    <a href="https://github.com/dipfas18899-hash/CloudGamingHub/releases/latest"><strong>Download Latest APK (v1.1.0)</strong></a>
     •
     <a href="#features">Features</a>
     •
@@ -18,9 +18,9 @@
 
 ## Screenshots
 
-| Home Screen | Unified Library |
+| Home Screen | 100% Cloud-Only Library (v1.1.0) |
 | :---: | :---: |
-| ![Home Screen](docs/screenshots/01-home-screen.png) | ![Library Screen](docs/screenshots/02-library-screen.png) |
+| ![Home Screen](docs/screenshots/01-home-screen.png) | ![Cloud-Only Library](docs/screenshots/library.png) |
 
 | Full-Screen Cloud Stream | Slide-In Quick Overlay (Hub) |
 | :---: | :---: |
@@ -32,25 +32,22 @@
 
 ---
 
-## Features
+## Features (v1.1.0 Overhaul)
 
-- **Liquid Glass Visual System:** Deep obsidian canvas with dynamic `Palette` radial ambient glow, coral-to-crimson primary gradients (`#FF6342` → `#FE2142`), electric cyan secondary accents (`#26B7E8`), and a custom Android 13+ AGSL `RuntimeShader` modifier (`Modifier.liquidGlass()`) with graceful Android 12 fallback.
-- **Self-Contained India Cloud Streaming (Zero External Browsers):**
-  - **Xbox Cloud Gaming**, **GeForce NOW**, **OnePlay**, **JioGames Cloud**, and **Native Android Games** (`PackageManager` + live `ACTION_PACKAGE_ADDED`/`REMOVED` receiver).
-  - Embedded hardware-accelerated WebRTC `WebView` with Desktop Chrome UA spoofing, persistent first/third-party cookies (`CookieManager.flush()`), Chrome Custom Tab OAuth fallback, and CSS/JS chrome-hiding scripts.
-- **100% Real Telemetry (Zero Fake Data):**
-  - Detects exact Wi-Fi standard (`Wi-Fi 7`, `Wi-Fi 6E`, `Wi-Fi 6`, `Wi-Fi 5`, `Ethernet`, `5G/Cellular`), frequency band, RSSI, and link speed.
-  - Real TCP/HTTP latency & jitter probes to India/SE Asia edge nodes (Mumbai, Pune, Singapore).
-  - In-game `RTCPeerConnection.getStats()` JS bridge reporting live RTT ping, jitter, packet loss %, FPS, resolution, and bitrate.
-  - Live controller battery percentage via `InputDevice.getBatteryState()`.
-- **4-Layer Cosmic Byte X-Input Controller & Haptics Engine:**
-  1. **Native Dual-Motor Rumble** (`InputDevice.getVibratorManager()` + HTML5 Gamepad rumble bridge)
-  2. **Audio-to-Haptics Synthesis** (`AudioPlaybackCaptureConfiguration` + Sub-120Hz low-pass DSP filter)
-  3. **Simulated Trigger Impulse** (live analog LT/RT tactile pulses)
-  4. **Dashboard Micro-Haptics** (crisp `12ms–18ms` ticks on focus moves and tab switches)
-- **Automated Catalog Sync & GitHub In-App Auto-Updater:**
-  - Scheduled GitHub Actions workflow (`.github/workflows/sync-catalog.yml`) refreshes `catalog/games.json` every 6 hours.
-  - Built-in `AppUpdateManager` checks GitHub Releases, displays a controller-navigable Liquid Glass Update Modal, downloads APKs with live progress, and launches the installer via `FileProvider`.
+- **100% Cloud Gaming Only (Zero Local Apps):** No `QUERY_ALL_PACKAGES`, no local Android game scanning, no fake seed lists. Room v2 stores exclusively real cloud titles deduplicated across platforms.
+- **Real 3,000+ Game Multi-Platform Catalog (`scripts/sync_catalog.py`):**
+  - **GeForce NOW** (`1,240` unique titles from NVIDIA public catalog with Steam fastly high-res art)
+  - **Xbox Cloud Gaming** (`615` titles hydrated via Microsoft DisplayCatalog v7.0 + explicit `Fortnite` Free-to-Play)
+  - **JioGames Cloud** (`1,188` real cloud titles from `jiogames.com/search`)
+  - **OnePlay** (`458` live India cloud titles via `rendermix.oneplay.in`)
+  - Live accurate counts & Free-to-Play filters (`Free-to-Play`, `Free on Xbox`, `Free on GeForce NOW`, `Free on JioGames`, `Free on OnePlay`), plus **Browse Live Store** actions for zero missing games.
+- **Typo-Tolerant Fuzzy Search:** Damerau-Levenshtein + alias search (`"fornite"` → `"Fortnite"`, `"forza 5"` → `"Forza Horizon 5"`, `"spiderman"` → `"Marvel's Spider-Man"`, `"cod"` → `"Call of Duty: Warzone"`).
+- **Zero-Dead-End Controller UX:** Guaranteed initial focus, explicit `focusProperties`, unified `Modifier.gamepadFocusable`, `GamepadSliderRow` (Left/Right ±5%), `GamepadSwitchRow`, `GamepadDropdownButton`, and crisp 240ms/110ms analog stick navigation.
+- **Accurate Bluetooth vs USB Controller Detection:** Single-source-of-truth `ActiveControllerRepository` matching real `UsbManager` VID:PID, active `BluetoothAdapter`/`ACL` state, and battery heuristics — never falsely shows Bluetooth Cosmic Byte controllers as `USB`.
+- **Configurable Guide / Home Button Mode:** Switch globally, per-platform, or live inside Quick Overlay between **`PLATFORM_FIRST`** (single tap opens Xbox's internal Guide; long-press / double-tap / `View+Menu` opens Quick Overlay) and **`APP_FIRST`** (single tap opens Quick Overlay with a synthetic `buttons[16]` **`OPEN XBOX / GAME GUIDE`** action).
+- **Unified WebView Login & Real Session Detection:** Multi-domain `CookieManager` + in-WebView JS `localStorage` observer persisted in DataStore, showing accurate `CONNECTED` (`OPEN` / `SIGN OUT`) vs `SIGN IN` status.
+- **4-Layer Haptics Engine & Interactive X-Ray Studio:** Dual-motor rumble, `MediaProjection` Sub-120Hz audio-to-haptics DSP, LT/RT simulated trigger impulse, and `14ms` UI micro-haptics.
+- **Built-In GitHub Auto-Updater:** Checks `dipfas18899-hash/CloudGamingHub` Releases, downloads APKs with live progress, and installs via `FileProvider`.
 
 ---
 
@@ -58,28 +55,24 @@
 
 | Input | Action |
 | :--- | :--- |
-| **Left Stick / D-Pad** | Navigate cards, shelves, tabs, and menus |
-| **A** | Launch / Select / Save Profile / Resume Game |
-| **B** | Back / Close Overlay / Later |
+| **Left Stick / D-Pad** | Navigate cards, shelves, filters, sliders, toggles, and menus (Left/Right adjusts sliders) |
+| **A** | Launch / Select / Toggle Switch / Save Profile |
+| **B** | Back / Close Overlay / Hide Search Keyboard |
 | **X** | Game Options / Sort Library / Test Rumble |
-| **Y** | Search Library / Disconnect Session / Reset Profile |
-| **LB / RB** | Switch top categories (`All Games`, `Cloud Library`, `Installed`, `Favorites`) |
-| **L2 / R2** | Jump shelves on Home screen (triggers impulse haptics in-game) |
-| **Home / Guide (`KEYCODE_BUTTON_MODE`)** | Toggle slide-in **Quick Overlay** over Hub or active gameplay |
+| **Y** | Fuzzy Search / Disconnect Session / Reset Profile |
+| **LB / RB** | Switch Cloud categories (`All Cloud`, `Free Games`, `Xbox Cloud`, `GeForce NOW`, `JioGames`, `OnePlay`, `Favorites`) |
+| **Home / Guide (`KEYCODE_BUTTON_MODE`)** | Configurable: `PLATFORM_FIRST` (tap = Xbox Guide, long/double-tap = Quick Overlay) or `APP_FIRST` (tap = Quick Overlay) |
 | **Menu / Start (`KEYCODE_BUTTON_START`)** | **Untouched** — always opens the game's own pause menu |
-| **SELECT + START** | Fallback chord to open Quick Overlay if OS reserves Guide key |
+| **View + Menu (`SELECT + START`)** | Always opens Cloud Gaming Hub Quick Overlay as OS-safe fallback |
 
 ---
 
 ## Build & Verify
 
 ```bash
-./gradlew assembleDebug
-./gradlew testDebugUnitTest
+python3 scripts/sync_catalog.py
+./gradlew assembleDebug testDebugUnitTest --no-daemon
 ```
-
-### Configuration (`app/build.gradle.kts`)
-Update `GITHUB_OWNER` and `GITHUB_REPO` (or pass `-PGITHUB_OWNER=... -PGITHUB_REPO=...`) to point the catalog feed and GitHub Releases Auto-Updater at your fork. Optional `STEAMGRIDDB_API_KEY`, `IGDB_CLIENT_ID`, and `IGDB_ACCESS_TOKEN` can be entered directly in **Settings → Artwork & Catalog Sync**.
 
 ## License
 MIT License — see [LICENSE](LICENSE).

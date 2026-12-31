@@ -8,8 +8,11 @@ object StreamingScripts {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
     /**
-     * Injected at document start to hook RTCPeerConnection.getStats() every 1000ms
-     * and bridge real HTML5 Gamepad vibrationActuator calls into Kotlin's HapticsEngine.
+     * Injected JS bridging:
+     * 1. RTCPeerConnection.getStats() every 1000ms -> Kotlin telemetry
+     * 2. HTML5 Gamepad vibrationActuator -> Kotlin dual-motor rumble
+     * 3. Auth/session state detection (localStorage / profile DOM) -> Kotlin LinkedAccountRepository
+     * 4. window.__cghTriggerGuidePulse() -> synthetic HTML5 Gamepad buttons[16] Guide/Nexus pulse
      */
     val TELEMETRY_AND_RUMBLE_BRIDGE_JS = """
         (function() {
@@ -85,7 +88,52 @@ object StreamingScripts {
                 }
             }, 1000);
 
-            // Bridge HTML5 Gamepad vibrationActuator into native dual-motor rumble
+            // Detect real logged-in dashboard state via localStorage tokens & DOM hints
+            const checkAuthState = () => {
+                if (!window.CghBridge || !window.CghBridge.onAuthStateDetected) return;
+                try {
+                    const host = location.hostname.toLowerCase();
+                    let signedIn = false;
+                    let providerId = '';
+                    const lsKeys = Object.keys(localStorage || {}).join(',').toLowerCase();
+                    if (host.includes('xbox.com')) {
+                        providerId = 'XBOX_CLOUD';
+                        signedIn = lsKeys.includes('xbl') || lsKeys.includes('msal') ||
+                                   !!document.querySelector('[data-testid="me-control-profile"], [aria-label*="Account"], video');
+                    } else if (host.includes('geforcenow.com') || host.includes('nvidia.com')) {
+                        providerId = 'GEFORCE_NOW';
+                        signedIn = lsKeys.includes('auth') || lsKeys.includes('token') || lsKeys.includes('nv.') ||
+                                   lsKeys.includes('starfleet') || !!document.querySelector('[class*="user-avatar"], [class*="account-menu"], video');
+                    } else if (host.includes('oneplay.in')) {
+                        providerId = 'ONEPLAY';
+                        signedIn = lsKeys.includes('token') || lsKeys.includes('user') || lsKeys.includes('auth') || !!document.querySelector('video');
+                    } else if (host.includes('jiogames.com')) {
+                        providerId = 'JIOGAMES';
+                        signedIn = (lsKeys.includes('jwt') || lsKeys.includes('token') || lsKeys.includes('user')) && !lsKeys.includes('guest');
+                    }
+                    if (providerId && signedIn) {
+                        window.CghBridge.onAuthStateDetected(providerId, true);
+                    }
+                } catch (e) {}
+            };
+            setTimeout(checkAuthState, 2500);
+            setInterval(checkAuthState, 8000);
+
+            // Bridge HTML5 Gamepad vibrationActuator into native dual-motor rumble + synthetic Guide button[16]
+            let syntheticGuidePressed = false;
+            window.__cghTriggerGuidePulse = () => {
+                syntheticGuidePressed = true;
+                try {
+                    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Meta', code: 'MetaLeft', bubbles: true }));
+                } catch (e) {}
+                setTimeout(() => {
+                    syntheticGuidePressed = false;
+                    try {
+                        window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Meta', code: 'MetaLeft', bubbles: true }));
+                    } catch (e) {}
+                }, 140);
+            };
+
             const origGetGamepads = navigator.getGamepads ? navigator.getGamepads.bind(navigator) : null;
             if (origGetGamepads) {
                 const patchedSet = new WeakSet();
@@ -121,8 +169,14 @@ object StreamingScripts {
                 };
                 navigator.getGamepads = function() {
                     const list = origGetGamepads();
-                    if (list) {
-                        for (let i = 0; i < list.length; i++) attachActuator(list[i]);
+                    if (!list) return list;
+                    for (let i = 0; i < list.length; i++) attachActuator(list[i]);
+                    if (syntheticGuidePressed && list[0] && list[0].buttons && list[0].buttons[16]) {
+                        try {
+                            const clonedButtons = Array.from(list[0].buttons);
+                            clonedButtons[16] = { pressed: true, touched: true, value: 1.0 };
+                            return [Object.assign({}, list[0], { buttons: clonedButtons })];
+                        } catch (e) {}
                     }
                     return list;
                 };
@@ -130,36 +184,31 @@ object StreamingScripts {
         })();
     """.trimIndent()
 
-    /**
-     * Service-specific CSS/JS injected after page load to strip browser chrome, nav bars,
-     * mobile app prompts, and cookie/upsell overlays so only the full-screen stream renders.
-     */
-    fun chromeHidingJs(provider: CloudProvider): String {
+    const val TRIGGER_GUIDE_PULSE_JS = "if (window.__cghTriggerGuidePulse) { window.__cghTriggerGuidePulse(); }"
+
+    fun chromeHidingJs(provider: CloudProvider, hideChrome: Boolean): String {
+        if (!hideChrome) return ""
         val extraCss = when (provider) {
             CloudProvider.XBOX_CLOUD -> """
-                header, footer, [data-testid="edge-banner"], [class*="AppUpsell"], [class*="MobileInstall"] {
+                [data-testid="edge-banner"], [class*="AppUpsell"], [class*="MobileInstall"] {
                     display: none !important;
-                }
-                [data-testid="stream-hud"], [class*="StreamHUD"] {
-                    opacity: 0 !important; pointer-events: none !important;
                 }
             """.trimIndent()
             CloudProvider.GEFORCE_NOW -> """
-                nv-header, .gfn-header, .download-banner, .upsell-banner, [class*="app-download"] {
+                .download-banner, .upsell-banner, [class*="app-download"] {
                     display: none !important;
                 }
             """.trimIndent()
             CloudProvider.ONEPLAY -> """
-                header, nav.navbar, footer, .download-app-banner, .mobile-prompt {
+                .download-app-banner, .mobile-prompt {
                     display: none !important;
                 }
             """.trimIndent()
             CloudProvider.JIOGAMES -> """
-                header, footer, .app-download-bar, .sticky-banner, .install-prompt {
+                .app-download-bar, .sticky-banner, .install-prompt {
                     display: none !important;
                 }
             """.trimIndent()
-            CloudProvider.NATIVE_ANDROID -> ""
         }
 
         return """
@@ -171,9 +220,6 @@ object StreamingScripts {
                 style.innerHTML = `
                     html, body {
                         background: #0A0B0F !important;
-                        overflow: hidden !important;
-                        margin: 0 !important;
-                        padding: 0 !important;
                         overscroll-behavior: none !important;
                     }
                     ::-webkit-scrollbar { display: none !important; }

@@ -6,18 +6,21 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.cloudgaminghub.app.core.data.accounts.CookieAccountMonitor
+import com.cloudgaminghub.app.core.data.accounts.LinkedAccountRepository
 import com.cloudgaminghub.app.core.data.catalog.CatalogSyncRepository
+import com.cloudgaminghub.app.core.data.controller.ActiveControllerRepository
+import com.cloudgaminghub.app.core.data.controller.ActiveControllerState
+import com.cloudgaminghub.app.core.data.controller.WirelessPermissionState
 import com.cloudgaminghub.app.core.data.model.AppReleaseInfo
 import com.cloudgaminghub.app.core.data.model.AppUpdateState
 import com.cloudgaminghub.app.core.data.model.CloudProvider
+import com.cloudgaminghub.app.core.data.model.GuideButtonMode
 import com.cloudgaminghub.app.core.data.model.LinkedAccountStatus
 import com.cloudgaminghub.app.core.data.model.NetworkDiagnostics
 import com.cloudgaminghub.app.core.data.network.NetworkTelemetryManager
 import com.cloudgaminghub.app.core.data.prefs.UserPreferencesRepository
 import com.cloudgaminghub.app.core.data.prefs.UserPrefs
 import com.cloudgaminghub.app.core.data.updater.AppUpdateManager
-import com.cloudgaminghub.app.core.ui.input.ControllerLiveState
 import com.cloudgaminghub.app.core.ui.input.GamepadInputBus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,7 +32,7 @@ import kotlinx.coroutines.launch
 
 data class TelemetryUiState(
     val network: NetworkDiagnostics = NetworkDiagnostics(),
-    val controllerState: ControllerLiveState = ControllerLiveState(),
+    val controllerState: ActiveControllerState = ActiveControllerState(),
     val isProbing: Boolean = false,
 )
 
@@ -64,9 +67,10 @@ data class SettingsUiState(
     val prefs: UserPrefs = UserPrefs(),
     val linkedAccounts: List<LinkedAccountStatus> = emptyList(),
     val network: NetworkDiagnostics = NetworkDiagnostics(),
-    val controllerState: ControllerLiveState = ControllerLiveState(),
+    val controllerState: ActiveControllerState = ActiveControllerState(),
+    val wirelessPermissions: WirelessPermissionState = WirelessPermissionState(),
     val updateState: AppUpdateState = AppUpdateState.Idle,
-    val currentVersion: String = "1.0.0",
+    val currentVersion: String = "1.1.0",
     val repoDisplay: String = "",
     val syncStatusMessage: String? = null,
     val isSyncing: Boolean = false,
@@ -77,7 +81,8 @@ data class SettingsUiState(
 class SettingsViewModel(
     private val context: Context,
     private val prefsRepo: UserPreferencesRepository,
-    private val cookieAccountMonitor: CookieAccountMonitor,
+    private val linkedAccountRepo: LinkedAccountRepository,
+    private val activeControllerRepo: ActiveControllerRepository,
     private val catalogSyncRepository: CatalogSyncRepository,
     private val networkManager: NetworkTelemetryManager,
     val updateManager: AppUpdateManager,
@@ -97,14 +102,23 @@ class SettingsViewModel(
         prefsRepo.prefs,
         networkManager.diagnostics,
         GamepadInputBus.state,
+        activeControllerRepo.permissions,
         updateManager.state,
         extra,
-    ) { prefs, net, ctrl, upd, ext ->
+    ) { values ->
+        val prefs = values[0] as UserPrefs
+        val net = values[1] as NetworkDiagnostics
+        val ctrl = values[2] as ActiveControllerState
+        val wireless = values[3] as WirelessPermissionState
+        val upd = values[4] as AppUpdateState
+        val ext = values[5] as Extra
+
         SettingsUiState(
             prefs = prefs,
             linkedAccounts = ext.accounts,
             network = net,
             controllerState = ctrl,
+            wirelessPermissions = wireless,
             updateState = upd,
             currentVersion = updateManager.currentVersion,
             repoDisplay = updateManager.repoDisplay,
@@ -120,23 +134,41 @@ class SettingsViewModel(
     }
 
     fun refreshSystemStatuses() {
-        val accounts = cookieAccountMonitor.inspectAccounts()
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val hasDnd = nm.isNotificationPolicyAccessGranted
-        val hasInstall = context.packageManager.canRequestPackageInstalls()
-        extra.update { it.copy(accounts = accounts, hasDnd = hasDnd, hasInstall = hasInstall) }
+        viewModelScope.launch {
+            val accounts = linkedAccountRepo.inspectAccounts()
+            activeControllerRepo.refreshPermissions()
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val hasDnd = nm.isNotificationPolicyAccessGranted
+            val hasInstall = context.packageManager.canRequestPackageInstalls()
+            extra.update { it.copy(accounts = accounts, hasDnd = hasDnd, hasInstall = hasInstall) }
+        }
+    }
+
+    fun signOutProvider(provider: CloudProvider) {
+        viewModelScope.launch {
+            linkedAccountRepo.signOut(provider)
+            refreshSystemStatuses()
+        }
+    }
+
+    fun setGlobalGuideMode(mode: GuideButtonMode) {
+        viewModelScope.launch { prefsRepo.setGlobalGuideButtonMode(mode) }
+    }
+
+    fun setProviderGuideMode(provider: CloudProvider, mode: GuideButtonMode) {
+        viewModelScope.launch { prefsRepo.setProviderGuideButtonMode(provider, mode) }
     }
 
     fun syncCatalogNow(enrichArtwork: Boolean = true) {
         if (extra.value.isSyncing) return
         viewModelScope.launch {
-            extra.update { it.copy(isSyncing = true, syncMessage = "Syncing catalog & native games...") }
+            extra.update { it.copy(isSyncing = true, syncMessage = "Syncing real 4-platform cloud catalog...") }
             runCatching { catalogSyncRepository.syncAll(enrichArtwork = enrichArtwork) }
                 .onSuccess { res ->
                     extra.update {
                         it.copy(
                             isSyncing = false,
-                            syncMessage = "Synced ${res.cloudGamesSynced} cloud + ${res.nativeGamesSynced} native games (${res.sourceLabel})",
+                            syncMessage = "Synced ${res.totalGames} cloud games (${res.freeToPlayCount} free) • ${res.sourceLabel}",
                         )
                     }
                 }
@@ -159,37 +191,23 @@ class SettingsViewModel(
         }
     }
 
-    fun openOAuthLogin(provider: CloudProvider) {
-        if (provider.isCloud) {
-            cookieAccountMonitor.openOAuthCustomTab(provider.baseUrl)
-        }
-    }
-
     fun openDndPermissionSettings() {
         runCatching {
-            context.startActivity(
-                Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
     fun openAccessibilitySettings() {
         runCatching {
-            context.startActivity(
-                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
     fun checkForUpdates(manual: Boolean = true) {
-        viewModelScope.launch {
-            updateManager.checkForUpdates(manual = manual)
-        }
+        viewModelScope.launch { updateManager.checkForUpdates(manual = manual) }
     }
 
     fun downloadUpdate(release: AppReleaseInfo) {
-        viewModelScope.launch {
-            updateManager.downloadAndInstall(release)
-        }
+        viewModelScope.launch { updateManager.downloadAndInstall(release) }
     }
 }

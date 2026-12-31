@@ -7,6 +7,8 @@ enum class CloudProvider(
     val displayName: String,
     val badgeLabel: String,
     val baseUrl: String,
+    val storeUrl: String,
+    val bitFlag: Int,
     val cookieDomain: String,
     val authDomains: List<String>,
 ) {
@@ -14,46 +16,75 @@ enum class CloudProvider(
         displayName = "Xbox Cloud",
         badgeLabel = "XBOX CLOUD",
         baseUrl = "https://www.xbox.com/en-IN/play",
+        storeUrl = "https://www.xbox.com/en-IN/play/gallery/all-games",
+        bitFlag = 1 shl 0,
         cookieDomain = "https://www.xbox.com",
-        authDomains = listOf("https://www.xbox.com", "https://login.live.com", "https://login.microsoftonline.com"),
+        authDomains = listOf(
+            "https://www.xbox.com",
+            "https://xbox.com/play",
+            "https://login.live.com",
+            "https://login.microsoftonline.com",
+        ),
     ),
     GEFORCE_NOW(
         displayName = "GeForce NOW",
         badgeLabel = "GEFORCE NOW",
         baseUrl = "https://play.geforcenow.com",
+        storeUrl = "https://play.geforcenow.com/mall/#/layout/games",
+        bitFlag = 1 shl 1,
         cookieDomain = "https://play.geforcenow.com",
-        authDomains = listOf("https://play.geforcenow.com", "https://login.nvidia.com", "https://www.nvidia.com"),
+        authDomains = listOf(
+            "https://play.geforcenow.com",
+            "https://geforcenow.com",
+            "https://login.nvidia.com",
+            "https://id.nvidia.com",
+            "https://www.nvidia.com",
+        ),
+    ),
+    JIOGAMES(
+        displayName = "JioGames",
+        badgeLabel = "JIOGAMES",
+        baseUrl = "https://cloudplay.jiogames.com",
+        storeUrl = "https://jiogames.com/search",
+        bitFlag = 1 shl 2,
+        cookieDomain = "https://jiogames.com",
+        authDomains = listOf(
+            "https://jiogames.com",
+            "https://cloudplay.jiogames.com",
+            "https://www.jiogames.com",
+        ),
     ),
     ONEPLAY(
         displayName = "OnePlay",
         badgeLabel = "ONEPLAY",
-        baseUrl = "https://www.oneplay.in/dashboard",
+        baseUrl = "https://www.oneplay.in/dashboard/",
+        storeUrl = "https://www.oneplay.in/dashboard/",
+        bitFlag = 1 shl 3,
         cookieDomain = "https://www.oneplay.in",
-        authDomains = listOf("https://www.oneplay.in", "https://oneplay.in"),
-    ),
-    JIOGAMES(
-        displayName = "JioGames",
-        badgeLabel = "JIOGAMES CLOUD",
-        baseUrl = "https://cloud.jiogames.com",
-        cookieDomain = "https://cloud.jiogames.com",
-        authDomains = listOf("https://cloud.jiogames.com", "https://jiogames.com", "https://www.jiogames.com"),
-    ),
-    NATIVE_ANDROID(
-        displayName = "Native Android",
-        badgeLabel = "NATIVE",
-        baseUrl = "",
-        cookieDomain = "",
-        authDomains = emptyList(),
+        authDomains = listOf(
+            "https://www.oneplay.in",
+            "https://oneplay.in",
+        ),
     );
 
-    val isCloud: Boolean get() = this != NATIVE_ANDROID
-
     companion object {
-        fun fromId(id: String): CloudProvider = entries.firstOrNull {
+        fun fromId(id: String): CloudProvider? = entries.firstOrNull {
             it.name.equals(id, ignoreCase = true) ||
-                it.displayName.equals(id, ignoreCase = true)
-        } ?: XBOX_CLOUD
+                it.displayName.equals(id, ignoreCase = true) ||
+                it.badgeLabel.equals(id, ignoreCase = true)
+        }
     }
+}
+
+@Serializable
+data class CloudProviderEntry(
+    val providerId: String,
+    val launchUrl: String = "",
+    val isFreeToPlay: Boolean = false,
+    val tierLabel: String = "CLOUD", // FREE, CLOUD_PASS, GAME_PASS, OWN_GAME, CLOUD
+    val store: String = "",
+) {
+    val provider: CloudProvider? get() = CloudProvider.fromId(providerId)
 }
 
 @Serializable
@@ -85,6 +116,25 @@ enum class HapticPreset(
     }
 }
 
+enum class GuideButtonMode(val displayName: String, val subtitle: String) {
+    PLATFORM_FIRST(
+        displayName = "Platform Guide First",
+        subtitle = "Tap opens Xbox/Game Guide • Long-press, double-tap, or View+Menu opens Quick Overlay",
+    ),
+    APP_FIRST(
+        displayName = "App Overlay First",
+        subtitle = "Tap opens Quick Overlay • Use Open Xbox Guide button or long-press for platform menu",
+    ),
+}
+
+enum class ControllerTransport(val label: String) {
+    BLUETOOTH("Bluetooth"),
+    USB("USB"),
+    WIRELESS_2_4GHZ("2.4GHz Wireless"),
+    INTEGRATED("Built-in"),
+    DISCONNECTED("Disconnected"),
+}
+
 enum class PerformanceMode(val displayName: String) {
     HIGH_PERFORMANCE("High Performance"),
     BALANCED("Balanced"),
@@ -94,28 +144,34 @@ enum class PerformanceMode(val displayName: String) {
 enum class SortOption(val displayName: String) {
     RECENTLY_PLAYED("Recently Played"),
     TITLE_AZ("Title A–Z"),
+    FREE_FIRST("Free-to-Play First"),
     LOWEST_PING("Lowest Ping"),
     PLAYTIME("Most Played"),
     PROVIDER("Provider"),
 }
 
 enum class LibraryCategory(val label: String) {
-    ALL_GAMES("All Games"),
-    CLOUD_LIBRARY("Cloud Library"),
-    INSTALLED("Installed"),
+    ALL_CLOUD("All Cloud"),
+    FREE_GAMES("Free Games"),
+    XBOX_CLOUD("Xbox Cloud"),
+    GEFORCE_NOW("GeForce NOW"),
+    JIOGAMES("JioGames"),
+    ONEPLAY("OnePlay"),
     FAVORITES("Favorites"),
 }
 
 enum class LibraryFilter(val label: String) {
     ALL("All"),
-    CLOUD("Cloud"),
-    INSTALLED("Installed"),
-    FAVORITES("Favorites"),
-    GEFORCE_NOW("GeForce NOW"),
+    FREE_TO_PLAY("Free-to-Play"),
+    FREE_ON_XBOX("Free on Xbox"),
+    FREE_ON_GFN("Free on GeForce NOW"),
+    FREE_ON_JIOGAMES("Free on JioGames"),
+    FREE_ON_ONEPLAY("Free on OnePlay"),
     XBOX_CLOUD("Xbox Cloud"),
-    ONEPLAY("OnePlay"),
+    GEFORCE_NOW("GeForce NOW"),
     JIOGAMES("JioGames"),
-    NATIVE("Native Android"),
+    ONEPLAY("OnePlay"),
+    FAVORITES("Favorites"),
 }
 
 enum class HubTab(val label: String) {
@@ -129,13 +185,13 @@ enum class HubTab(val label: String) {
 data class Game(
     val id: String,
     val title: String,
+    val normalizedTitle: String = "",
     val studio: String,
     val genre: String,
     val description: String,
     val primaryProvider: CloudProvider,
-    val availableProviders: List<CloudProvider>,
-    val launchUrls: Map<CloudProvider, String>,
-    val packageName: String? = null,
+    val providerEntries: List<CloudProviderEntry>,
+    val isFreeToPlay: Boolean = false,
     val heroUrl: String = "",
     val logoUrl: String = "",
     val coverUrl: String = "",
@@ -144,42 +200,57 @@ data class Game(
     val accentColorHex: Long = 0xFFFF6342L,
     val resolutionLabel: String = "1080p 60FPS",
     val regionLabel: String = "India",
+    val steamAppId: Int? = null,
+    val xboxBigId: String? = null,
     val estimatedPingMs: Int? = null,
     val playtimeMinutes: Int = 0,
     val lastPlayedEpochMs: Long = 0L,
     val isFavorite: Boolean = false,
-    val isInstalled: Boolean = false,
     val hapticPreset: HapticPreset = HapticPreset.DYNAMIC_IMMERSION,
 ) {
+    val availableProviders: List<CloudProvider>
+        get() = providerEntries.mapNotNull { it.provider }.distinct().ifEmpty { listOf(primaryProvider) }
+
     val activeCoverUrl: String
         get() = if (selectedArtworkIndex in altCoverUrls.indices) altCoverUrls[selectedArtworkIndex] else coverUrl
 
     val launchUrl: String
-        get() = launchUrls[primaryProvider]?.takeIf { it.isNotBlank() } ?: primaryProvider.baseUrl
+        get() = providerEntries.firstOrNull { it.provider == primaryProvider }?.launchUrl?.takeIf { it.isNotBlank() }
+            ?: primaryProvider.baseUrl
+
+    fun isFreeOn(provider: CloudProvider): Boolean =
+        providerEntries.any { it.provider == provider && it.isFreeToPlay }
+
+    val subtitleBadges: String
+        get() {
+            val prefix = if (isFreeToPlay) "FREE" else "CLOUD"
+            val provs = availableProviders.take(2).joinToString(" • ") { it.badgeLabel }
+            return "$prefix • $provs"
+        }
 
     val playtimeLabel: String
         get() {
-            if (playtimeMinutes <= 0) return "New"
+            if (playtimeMinutes <= 0) return ""
             val hours = playtimeMinutes / 60
             return if (hours >= 1) "${hours}h" else "${playtimeMinutes}m"
         }
 
-    val playtimeLongLabel: String
-        get() {
-            if (playtimeMinutes <= 0) return "Ready"
-            val hours = playtimeMinutes / 60
-            return if (hours >= 1) "${hours}h played" else "${playtimeMinutes}m played"
+    val launchCtaLabel: String
+        get() = when {
+            isFreeToPlay -> "LAUNCH • FREE TO PLAY"
+            playtimeMinutes > 0 -> "LAUNCH • ${playtimeLabel} played"
+            else -> "LAUNCH"
         }
 }
 
 data class ControllerProfile(
     val id: String = "default_xbox",
-    val name: String = "DEFAULT XBOX ONE",
+    val name: String = "COSMIC BYTE X-INPUT",
     val globalHapticStrength: Float = 0.80f,
     val triggerImpulseEnabled: Boolean = true,
     val triggerImpulseStrength: Float = 0.90f,
     val vibrationProfile: HapticPreset = HapticPreset.DYNAMIC_IMMERSION,
-    val leftStickDeadzone: Float = 0.06f,
+    val leftStickDeadzone: Float = 0.08f,
     val rightStickDeadzone: Float = 0.08f,
     val triggerSensitivity: Float = 0.72f,
     val invertAxes: Boolean = false,
@@ -247,6 +318,7 @@ data class LinkedAccountStatus(
     val provider: CloudProvider,
     val isConnected: Boolean,
     val cookieCount: Int,
+    val hasSessionFlag: Boolean,
     val detail: String,
 )
 
@@ -279,9 +351,10 @@ sealed interface AppUpdateState {
 
 @Serializable
 data class CatalogPayload(
-    val version: Int = 1,
+    val version: Int = 2,
     val updatedAt: String = "",
     val sourceSummary: String = "",
+    val counts: Map<String, Int> = emptyMap(),
     val games: List<CatalogGameDto> = emptyList(),
 )
 
@@ -292,8 +365,8 @@ data class CatalogGameDto(
     val studio: String = "Unknown Studio",
     val genre: String = "Action",
     val description: String = "",
-    val providers: List<String> = emptyList(),
-    val launchUrls: Map<String, String> = emptyMap(),
+    val isFreeToPlay: Boolean = false,
+    val providers: List<CloudProviderEntry> = emptyList(),
     val heroUrl: String = "",
     val logoUrl: String = "",
     val coverUrl: String = "",
@@ -302,5 +375,5 @@ data class CatalogGameDto(
     val resolutionLabel: String = "1080p 60FPS",
     val regionLabel: String = "India",
     val steamAppId: Int? = null,
-    val igdbId: Int? = null,
+    val xboxBigId: String? = null,
 )

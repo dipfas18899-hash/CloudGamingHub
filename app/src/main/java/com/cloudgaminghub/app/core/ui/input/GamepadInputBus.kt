@@ -3,12 +3,22 @@ package com.cloudgaminghub.app.core.ui.input
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.cloudgaminghub.app.core.data.controller.ActiveControllerRepository
+import com.cloudgaminghub.app.core.data.controller.ActiveControllerState
+import com.cloudgaminghub.app.core.data.controller.GuideButtonRouter
+import com.cloudgaminghub.app.core.data.controller.GuideDispatchResult
+import com.cloudgaminghub.app.core.data.model.GuideButtonMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 enum class GamepadAction {
@@ -25,60 +35,58 @@ enum class GamepadAction {
     SHELF_PREV_L2,
     SHELF_NEXT_R2,
     TOGGLE_QUICK_OVERLAY,
+    SEND_PLATFORM_GUIDE_PULSE,
 }
 
-data class ControllerLiveState(
-    val isConnected: Boolean = false,
-    val deviceName: String = "No Controller",
-    val deviceId: Int = -1,
-    val connectionLabel: String = "Disconnected",
-    val pollingRateMs: Int? = null,
-    val batteryPercent: Int? = null,
-    val leftStickX: Float = 0f,
-    val leftStickY: Float = 0f,
-    val rightStickX: Float = 0f,
-    val rightStickY: Float = 0f,
-    val leftTrigger: Float = 0f,
-    val rightTrigger: Float = 0f,
-    val pressedButtons: Set<Int> = emptySet(),
-    val dpadX: Int = 0,
-    val dpadY: Int = 0,
-    val lastEventTimestampMs: Long = 0L,
-    val leftMotorLevel: Float = 0f,
-    val rightMotorLevel: Float = 0f,
-    val triggerImpulseActive: Boolean = false,
-)
-
 /**
- * Centralized X-Input gamepad bus handling Cosmic Byte / Xbox controllers.
+ * Centralized X-Input gamepad bus powering BOTH Compose focus navigation AND streaming passthrough.
  *
- * Strict Invariant:
- * - KEYCODE_BUTTON_MODE toggles Quick Overlay.
- * - KEYCODE_BUTTON_START is NEVER consumed alone so games always open their own pause menu.
- * - SELECT + START pressed together acts as an OS-intercept fallback for Quick Overlay.
+ * Strict Invariants:
+ * - Reads & writes single-source-of-truth state via [ActiveControllerRepository] (never guesses USB).
+ * - Uses [GuideButtonRouter] supporting PLATFORM_FIRST (single tap -> Xbox Guide; long/double/View+Menu -> Quick Overlay)
+ *   and APP_FIRST (single tap -> Quick Overlay; long-press / Quick Overlay action -> synthetic Guide pulse).
+ * - NEVER consumes KEYCODE_BUTTON_START alone so games always open their own pause menu.
+ * - Converts Left Analog Stick (AXIS_X/Y) & D-Pad Hat (AXIS_HAT_X/Y) with crisp 240ms initial / 110ms repeat timing.
  */
 object GamepadInputBus {
-    private val _actions = MutableSharedFlow<GamepadAction>(extraBufferCapacity = 32)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val _actions = MutableSharedFlow<GamepadAction>(extraBufferCapacity = 64)
     val actions: SharedFlow<GamepadAction> = _actions.asSharedFlow()
 
-    private val _state = MutableStateFlow(ControllerLiveState())
-    val state: StateFlow<ControllerLiveState> = _state.asStateFlow()
+    private val fallbackState = MutableStateFlow(ActiveControllerState())
+    var controllerRepo: ActiveControllerRepository? = null
+
+    val state: StateFlow<ActiveControllerState>
+        get() = controllerRepo?.state ?: fallbackState
+
+    val guideRouter = GuideButtonRouter()
 
     var onMicroHaptic: (() -> Unit)? = null
     var onTriggerValuesChanged: ((left: Float, right: Float) -> Unit)? = null
+    var onSendFocusDirection: ((GamepadAction) -> Boolean)? = null
     var isStreamingFullScreen: Boolean = false
     var isQuickOverlayOpen: Boolean = false
+    var activeGuideMode: GuideButtonMode = GuideButtonMode.PLATFORM_FIRST
 
     private var selectHeld = false
     private var startHeld = false
-    private var lastStickNavMs = 0L
     private var lastTriggerPulseL2 = false
     private var lastTriggerPulseR2 = false
     private var lastMotionTimestampNs = 0L
+    private var longPressJob: Job? = null
+
+    // Crisp stick/hat repeat tracker (240ms initial delay, 110ms continuous repeat)
+    private var heldStickAction: GamepadAction? = null
+    private var stickRepeatJob: Job? = null
 
     fun emitOverlayToggle() {
         _actions.tryEmit(GamepadAction.TOGGLE_QUICK_OVERLAY)
         onMicroHaptic?.invoke()
+    }
+
+    fun emitPlatformGuidePulse() {
+        _actions.tryEmit(GamepadAction.SEND_PLATFORM_GUIDE_PULSE)
     }
 
     fun emitAction(action: GamepadAction) {
@@ -86,89 +94,27 @@ object GamepadInputBus {
     }
 
     fun updateMotorLevels(leftHeavy: Float, rightFine: Float, impulseActive: Boolean = false) {
-        _state.value = _state.value.copy(
-            leftMotorLevel = leftHeavy.coerceIn(0f, 1f),
-            rightMotorLevel = rightFine.coerceIn(0f, 1f),
-            triggerImpulseActive = impulseActive,
-        )
+        controllerRepo?.updateMotorLevels(leftHeavy, rightFine, impulseActive)
     }
 
     fun refreshConnectedControllers() {
-        val deviceIds = InputDevice.getDeviceIds()
-        var gamepad: InputDevice? = null
-        for (id in deviceIds) {
-            val dev = InputDevice.getDevice(id) ?: continue
-            if (isGamepadDevice(dev)) {
-                gamepad = dev
-                break
-            }
-        }
-
-        if (gamepad == null) {
-            _state.value = ControllerLiveState(isConnected = false, deviceName = "No Controller")
-            return
-        }
-
-        val battery = readBatteryPercent(gamepad)
-        val connLabel = when {
-            gamepad.isExternal -> {
-                if (gamepad.name.contains("USB", ignoreCase = true) ||
-                    gamepad.descriptor.contains("usb", ignoreCase = true)
-                ) {
-                    "USB Wired"
-                } else {
-                    "Bluetooth X-Input"
-                }
-            }
-            else -> "Integrated"
-        }
-
-        _state.value = _state.value.copy(
-            isConnected = true,
-            deviceName = gamepad.name ?: "Xbox Controller",
-            deviceId = gamepad.id,
-            connectionLabel = connLabel,
-            batteryPercent = battery,
-        )
-    }
-
-    private fun readBatteryPercent(device: InputDevice): Int? {
-        val batteryState = runCatching { device.batteryState }.getOrNull() ?: return null
-        if (!batteryState.isPresent) return null
-        val capacity = batteryState.capacity
-        if (capacity.isNaN() || capacity < 0f) return null
-        return (capacity * 100f).toInt().coerceIn(0, 100)
+        controllerRepo?.refresh()
     }
 
     fun handleKeyEvent(event: KeyEvent): Boolean {
-        val isFromGamepad = (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-            (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
-            (event.source and InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD
+        val keyCode = event.keyCode
+        val isDown = event.action == KeyEvent.ACTION_DOWN
+        val isUp = event.action == KeyEvent.ACTION_UP
 
-        if (event.deviceId > 0 && isFromGamepad) {
-            val current = _state.value
-            if (!current.isConnected || current.deviceId != event.deviceId) {
-                refreshConnectedControllers()
-            }
+        if (isDown || isUp) {
+            controllerRepo?.updateButton(keyCode, isDown, event.deviceId)
         }
 
-        val keyCode = event.keyCode
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            val newSet = _state.value.pressedButtons + keyCode
-            _state.value = _state.value.copy(
-                pressedButtons = newSet,
-                lastEventTimestampMs = System.currentTimeMillis(),
-            )
+        if (isDown) {
             if (keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) selectHeld = true
             if (keyCode == KeyEvent.KEYCODE_BUTTON_START) startHeld = true
 
-            // Guide / Home button ALWAYS toggles Quick Overlay
-            if (keyCode == KeyEvent.KEYCODE_BUTTON_MODE && event.repeatCount == 0) {
-                emitOverlayToggle()
-                return true
-            }
-
-            // Fallback chord: SELECT + START pressed together toggles Quick Overlay
+            // Fallback chord: SELECT/VIEW + START/MENU together ALWAYS opens Quick Overlay
             if (selectHeld && startHeld && event.repeatCount == 0 &&
                 (keyCode == KeyEvent.KEYCODE_BUTTON_SELECT || keyCode == KeyEvent.KEYCODE_BUTTON_START)
             ) {
@@ -176,60 +122,129 @@ object GamepadInputBus {
                 return true
             }
 
-            // STRICT RULE: Never consume Start/Menu alone during gameplay
+            // Guide / Home button (KEYCODE_BUTTON_MODE) routed via GuideButtonRouter
+            if (keyCode == KeyEvent.KEYCODE_BUTTON_MODE && event.repeatCount == 0) {
+                val now = System.currentTimeMillis()
+                val res = guideRouter.onGuideDown(
+                    nowMs = now,
+                    mode = activeGuideMode,
+                    isStreaming = isStreamingFullScreen && !isQuickOverlayOpen,
+                )
+                return when (res) {
+                    GuideDispatchResult.TOGGLE_APP_OVERLAY -> {
+                        emitOverlayToggle()
+                        true
+                    }
+                    GuideDispatchResult.PASS_TO_PLATFORM -> false
+                    GuideDispatchResult.PENDING -> {
+                        // Start 600ms long-press watcher while passing short taps cleanly on UP
+                        longPressJob?.cancel()
+                        longPressJob = scope.launch {
+                            delay(guideRouter.longPressThresholdMs)
+                            val tickRes = guideRouter.onGuideTick(
+                                nowMs = System.currentTimeMillis(),
+                                mode = activeGuideMode,
+                                isStreaming = isStreamingFullScreen && !isQuickOverlayOpen,
+                            )
+                            if (tickRes == GuideDispatchResult.TOGGLE_APP_OVERLAY) {
+                                emitOverlayToggle()
+                            } else if (tickRes == GuideDispatchResult.PASS_TO_PLATFORM) {
+                                emitPlatformGuidePulse()
+                            }
+                        }
+                        true
+                    }
+                }
+            }
+
+            // STRICT INVARIANT: Never consume Menu/Start alone so games open their own pause menu
             if (keyCode == KeyEvent.KEYCODE_BUTTON_START) {
                 return false
             }
 
-            // When streaming full-screen and Quick Overlay is closed, forward all inputs to WebRTC game!
+            // When streaming full-screen and Quick Overlay is closed, forward inputs straight to WebView
             if (isStreamingFullScreen && !isQuickOverlayOpen) {
                 return false
             }
 
-            if (event.repeatCount > 0 &&
-                keyCode !in setOf(
-                    KeyEvent.KEYCODE_DPAD_UP,
-                    KeyEvent.KEYCODE_DPAD_DOWN,
-                    KeyEvent.KEYCODE_DPAD_LEFT,
-                    KeyEvent.KEYCODE_DPAD_RIGHT,
-                )
-            ) {
+            val isRepeatAllowed = keyCode in setOf(
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT,
+            )
+            if (event.repeatCount > 0 && !isRepeatAllowed) {
                 return false
             }
 
-            val mapped = when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_UP -> GamepadAction.DPAD_UP
-                KeyEvent.KEYCODE_DPAD_DOWN -> GamepadAction.DPAD_DOWN
-                KeyEvent.KEYCODE_DPAD_LEFT -> GamepadAction.DPAD_LEFT
-                KeyEvent.KEYCODE_DPAD_RIGHT -> GamepadAction.DPAD_RIGHT
-                KeyEvent.KEYCODE_BUTTON_A -> GamepadAction.CONFIRM_A
-                KeyEvent.KEYCODE_BUTTON_B -> GamepadAction.BACK_B
+            // Intercept global shortcut face/bumper buttons; let D-Pad + A/B work directly with Compose Focus!
+            val action = when (keyCode) {
+                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE -> GamepadAction.BACK_B
                 KeyEvent.KEYCODE_BUTTON_X -> GamepadAction.OPTIONS_X
                 KeyEvent.KEYCODE_BUTTON_Y -> GamepadAction.SEARCH_Y
                 KeyEvent.KEYCODE_BUTTON_L1 -> GamepadAction.TAB_PREV_LB
                 KeyEvent.KEYCODE_BUTTON_R1 -> GamepadAction.TAB_NEXT_RB
                 KeyEvent.KEYCODE_BUTTON_L2 -> GamepadAction.SHELF_PREV_L2
                 KeyEvent.KEYCODE_BUTTON_R2 -> GamepadAction.SHELF_NEXT_R2
+                KeyEvent.KEYCODE_DPAD_UP -> GamepadAction.DPAD_UP
+                KeyEvent.KEYCODE_DPAD_DOWN -> GamepadAction.DPAD_DOWN
+                KeyEvent.KEYCODE_DPAD_LEFT -> GamepadAction.DPAD_LEFT
+                KeyEvent.KEYCODE_DPAD_RIGHT -> GamepadAction.DPAD_RIGHT
+                KeyEvent.KEYCODE_BUTTON_A -> GamepadAction.CONFIRM_A
                 else -> null
             } ?: return false
 
-            _actions.tryEmit(mapped)
+            if (action in setOf(GamepadAction.DPAD_UP, GamepadAction.DPAD_DOWN, GamepadAction.DPAD_LEFT, GamepadAction.DPAD_RIGHT)) {
+                // Allow focused sliders/controls to intercept horizontal keys FIRST via onPreviewKeyEvent,
+                // otherwise dispatch real Compose FocusManager moveFocus with dead-focus recovery!
+                val handled = onSendFocusDirection?.invoke(action) ?: false
+                if (handled) {
+                    onMicroHaptic?.invoke()
+                    return true
+                }
+                return false
+            }
+
+            if (action == GamepadAction.CONFIRM_A) {
+                // Let focused Compose node handle A activation if available, else emit action
+                _actions.tryEmit(action)
+                return false
+            }
+
+            _actions.tryEmit(action)
             onMicroHaptic?.invoke()
             return true
-        } else if (event.action == KeyEvent.ACTION_UP) {
-            _state.value = _state.value.copy(
-                pressedButtons = _state.value.pressedButtons - keyCode,
-                lastEventTimestampMs = System.currentTimeMillis(),
-            )
+        } else if (isUp) {
             if (keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) selectHeld = false
             if (keyCode == KeyEvent.KEYCODE_BUTTON_START) startHeld = false
+
+            if (keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
+                longPressJob?.cancel()
+                val res = guideRouter.onGuideUp(
+                    nowMs = System.currentTimeMillis(),
+                    mode = activeGuideMode,
+                    isStreaming = isStreamingFullScreen && !isQuickOverlayOpen,
+                )
+                return when (res) {
+                    GuideDispatchResult.PASS_TO_PLATFORM -> {
+                        // Emit synthetic HTML5 Guide pulse (buttons[16]) so Xbox Guide ALWAYS opens!
+                        emitPlatformGuidePulse()
+                        true
+                    }
+                    GuideDispatchResult.TOGGLE_APP_OVERLAY -> {
+                        emitOverlayToggle()
+                        true
+                    }
+                    GuideDispatchResult.PENDING -> false
+                }
+            }
         }
         return false
     }
 
     fun handleMotionEvent(
         event: MotionEvent,
-        leftDeadzone: Float = 0.06f,
+        leftDeadzone: Float = 0.08f,
         rightDeadzone: Float = 0.08f,
         invertAxes: Boolean = false,
     ): Boolean {
@@ -242,9 +257,9 @@ object GamepadInputBus {
         val nowNs = event.eventTime * 1_000_000L
         val pollMs = if (lastMotionTimestampNs in 1 until nowNs) {
             val diffMs = ((nowNs - lastMotionTimestampNs) / 1_000_000L).toInt()
-            if (diffMs in 1..250) diffMs else _state.value.pollingRateMs
+            if (diffMs in 1..250) diffMs else state.value.pollingRateMs
         } else {
-            _state.value.pollingRateMs
+            state.value.pollingRateMs
         }
         lastMotionTimestampNs = nowNs
 
@@ -252,12 +267,12 @@ object GamepadInputBus {
         val rawLy = event.getAxisValue(MotionEvent.AXIS_Y)
         val rawRx = event.getAxisValue(MotionEvent.AXIS_Z)
         val rawRy = event.getAxisValue(MotionEvent.AXIS_RZ)
-        val lt = event.getAxisValue(MotionEvent.AXIS_LTRIGGER).coerceAtLeast(
-            event.getAxisValue(MotionEvent.AXIS_BRAKE),
-        ).coerceIn(0f, 1f)
-        val rt = event.getAxisValue(MotionEvent.AXIS_RTRIGGER).coerceAtLeast(
-            event.getAxisValue(MotionEvent.AXIS_GAS),
-        ).coerceIn(0f, 1f)
+        val lt = event.getAxisValue(MotionEvent.AXIS_LTRIGGER)
+            .coerceAtLeast(event.getAxisValue(MotionEvent.AXIS_BRAKE))
+            .coerceIn(0f, 1f)
+        val rt = event.getAxisValue(MotionEvent.AXIS_RTRIGGER)
+            .coerceAtLeast(event.getAxisValue(MotionEvent.AXIS_GAS))
+            .coerceIn(0f, 1f)
         val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X).toInt()
         val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y).toInt()
 
@@ -266,46 +281,52 @@ object GamepadInputBus {
         val rx = applyDeadzone(rawRx, rightDeadzone)
         val ry = applyDeadzone(if (invertAxes) -rawRy else rawRy, rightDeadzone)
 
-        _state.value = _state.value.copy(
-            isConnected = true,
+        controllerRepo?.updateMotion(
             deviceId = event.deviceId,
-            leftStickX = lx,
-            leftStickY = ly,
-            rightStickX = rx,
-            rightStickY = ry,
-            leftTrigger = lt,
-            rightTrigger = rt,
-            dpadX = hatX,
-            dpadY = hatY,
-            pollingRateMs = pollMs,
-            lastEventTimestampMs = System.currentTimeMillis(),
+            lx = lx,
+            ly = ly,
+            rx = rx,
+            ry = ry,
+            lt = lt,
+            rt = rt,
+            hatX = hatX,
+            hatY = hatY,
+            pollMs = pollMs,
         )
 
-        // Feed analog triggers into simulated trigger impulse haptics layer
         onTriggerValuesChanged?.invoke(lt, rt)
 
-        // When streaming full-screen without Quick Overlay open, leave motion events for WebRTC
+        // When streaming full-screen without Quick Overlay open, forward motion straight to WebView
         if (isStreamingFullScreen && !isQuickOverlayOpen) {
+            cancelStickRepeat()
             return false
         }
 
-        val now = System.currentTimeMillis()
-        if (now - lastStickNavMs >= 165L) {
-            val navAction = when {
-                hatX < 0 || lx < -0.58f -> GamepadAction.DPAD_LEFT
-                hatX > 0 || lx > 0.58f -> GamepadAction.DPAD_RIGHT
-                hatY < 0 || ly < -0.58f -> GamepadAction.DPAD_UP
-                hatY > 0 || ly > 0.58f -> GamepadAction.DPAD_DOWN
-                else -> null
-            }
-            if (navAction != null) {
-                lastStickNavMs = now
-                _actions.tryEmit(navAction)
-                onMicroHaptic?.invoke()
+        // Convert Hat Switch & Left Stick (0.35f UI deadzone) to crisp Compose Focus Navigation
+        val uiThreshold = 0.35f
+        val desired = when {
+            hatX < 0 || rawLx < -uiThreshold -> GamepadAction.DPAD_LEFT
+            hatX > 0 || rawLx > uiThreshold -> GamepadAction.DPAD_RIGHT
+            hatY < 0 || rawLy < -uiThreshold -> GamepadAction.DPAD_UP
+            hatY > 0 || rawLy > uiThreshold -> GamepadAction.DPAD_DOWN
+            else -> null
+        }
+
+        if (desired != heldStickAction) {
+            cancelStickRepeat()
+            heldStickAction = desired
+            if (desired != null) {
+                dispatchNavStep(desired)
+                stickRepeatJob = scope.launch {
+                    delay(240L) // Crisp initial repeat delay
+                    while (heldStickAction == desired) {
+                        dispatchNavStep(desired)
+                        delay(110L) // Smooth continuous repeat
+                    }
+                }
             }
         }
 
-        // L2 / R2 digital edge trigger for shelf jumping in Hub
         val l2Pressed = lt > 0.65f
         val r2Pressed = rt > 0.65f
         if (l2Pressed && !lastTriggerPulseL2) {
@@ -321,13 +342,20 @@ object GamepadInputBus {
         return true
     }
 
+    private fun dispatchNavStep(action: GamepadAction) {
+        val handled = onSendFocusDirection?.invoke(action) ?: false
+        if (!handled) {
+            _actions.tryEmit(action)
+        }
+        onMicroHaptic?.invoke()
+    }
+
+    private fun cancelStickRepeat() {
+        stickRepeatJob?.cancel()
+        stickRepeatJob = null
+        heldStickAction = null
+    }
+
     private fun applyDeadzone(value: Float, deadzone: Float): Float =
         if (abs(value) <= deadzone) 0f else ((abs(value) - deadzone) / (1f - deadzone)) * if (value < 0) -1f else 1f
-
-    private fun isGamepadDevice(device: InputDevice): Boolean {
-        val sources = device.sources
-        val hasGamepad = (sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
-        val hasJoystick = (sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-        return hasGamepad || hasJoystick
-    }
 }

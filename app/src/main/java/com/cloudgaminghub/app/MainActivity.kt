@@ -1,13 +1,10 @@
 package com.cloudgaminghub.app
 
-import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import android.hardware.input.InputManager
 import android.media.AudioManager
 import android.media.projection.MediaProjectionManager
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.KeyEvent
@@ -25,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,12 +30,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.cloudgaminghub.app.core.data.model.CloudProvider
 import com.cloudgaminghub.app.core.data.model.Game
+import com.cloudgaminghub.app.core.data.model.GuideButtonMode
 import com.cloudgaminghub.app.core.data.model.HubTab
 import com.cloudgaminghub.app.core.data.model.LiveTelemetrySnapshot
 import com.cloudgaminghub.app.core.ui.components.FloatingBottomDock
@@ -67,38 +70,31 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
+class MainActivity : ComponentActivity() {
 
     private lateinit var container: AppContainer
-    private lateinit var inputManager: InputManager
     private lateinit var audioManager: AudioManager
     private lateinit var notificationManager: NotificationManager
+    private lateinit var settingsVm: SettingsViewModel
 
-    private val locationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
+    private val batchWirelessPermissionsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
     ) {
+        container.activeControllerRepo.refresh()
         container.networkTelemetryManager.refreshLocalNetwork()
+        if (::settingsVm.isInitialized) settingsVm.refreshSystemStatuses()
     }
-
-    private val notificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) {}
 
     private val mediaProjectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         val data = result.data
         if (result.resultCode == RESULT_OK && data != null) {
-            StreamingForegroundService.start(
-                context = this,
-                title = "Audio-to-Haptics Active",
-                includeProjection = true,
-            )
+            StreamingForegroundService.start(this, "Audio-to-Haptics Active", includeProjection = true)
             val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             runCatching {
-                val projection = mpm.getMediaProjection(result.resultCode, data)
-                if (projection != null) {
-                    container.hapticsEngine.startAudioToHaptics(projection)
+                mpm.getMediaProjection(result.resultCode, data)?.let {
+                    container.hapticsEngine.startAudioToHaptics(it)
                 }
             }
         }
@@ -107,30 +103,13 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         container = (application as CloudGamingHubApp).container
-        inputManager = getSystemService(Context.INPUT_SERVICE) as InputManager
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         enableEdgeToEdge()
         enterImmersiveMode()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-
-        // Seed bundled catalog immediately, refresh network & check GitHub Releases on startup
-        lifecycleScope.launch {
-            container.catalogSyncRepository.ensureSeeded()
-            val prefs = container.prefsRepo.prefs.first()
-            applyWindowBrightness(prefs.brightnessOverride)
-            container.appUpdateManager.checkForUpdates(dismissedTag = prefs.dismissedUpdateTag, manual = false)
-            // Initial edge node probe (real TCP/HTTP latency to India/SG nodes)
-            val diag = container.networkTelemetryManager.probeEdgeNodes()
-            diag.bestPingMs?.let { container.gameDao.updateCloudEstimatedPing(it) }
-            // Attempt live remote catalog sync quietly
-            runCatching { container.catalogSyncRepository.syncAll(enrichArtwork = false) }
-        }
-
+        // Initialize ViewModels
         val homeVm = HomeViewModel(container.gameDao, container.networkTelemetryManager)
         val libraryVm = LibraryViewModel(container.gameDao, container.networkTelemetryManager)
         val controllerVm = ControllerStudioViewModel(
@@ -139,14 +118,29 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
             container.hapticsEngine,
         )
         val telemetryVm = TelemetryViewModel(container.networkTelemetryManager)
-        val settingsVm = SettingsViewModel(
+        settingsVm = SettingsViewModel(
             context = this,
             prefsRepo = container.prefsRepo,
-            cookieAccountMonitor = container.cookieAccountMonitor,
+            linkedAccountRepo = container.linkedAccountRepo,
+            activeControllerRepo = container.activeControllerRepo,
             catalogSyncRepository = container.catalogSyncRepository,
             networkManager = container.networkTelemetryManager,
             updateManager = container.appUpdateManager,
         )
+
+        lifecycleScope.launch {
+            container.catalogSyncRepository.ensureSeeded()
+            val prefs = container.prefsRepo.prefs.first()
+            applyWindowBrightness(prefs.brightnessOverride)
+            if (!prefs.wirelessPromptShown) {
+                container.prefsRepo.setWirelessPromptShown(true)
+                batchWirelessPermissionsLauncher.launch(container.activeControllerRepo.requiredRuntimePermissions())
+            }
+            container.appUpdateManager.checkForUpdates(dismissedTag = prefs.dismissedUpdateTag, manual = false)
+            val diag = container.networkTelemetryManager.probeEdgeNodes()
+            diag.bestPingMs?.let { container.gameDao.updateCloudEstimatedPing(it) }
+            runCatching { container.catalogSyncRepository.syncAll(enrichArtwork = false) }
+        }
 
         setContent {
             CloudGamingHubTheme {
@@ -157,15 +151,15 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
                     controllerVm = controllerVm,
                     telemetryVm = telemetryVm,
                     settingsVm = settingsVm,
-                    getSystemVolume = { readSystemVolumeNormalized() },
-                    setSystemVolume = { writeSystemVolumeNormalized(it) },
-                    setBrightness = { applyWindowBrightness(it) },
-                    toggleDnd = { enable -> toggleDoNotDisturb(enable) },
-                    requestLocationPermission = {
-                        locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                    getSystemVolume = ::readSystemVolumeNormalized,
+                    setSystemVolume = ::writeSystemVolumeNormalized,
+                    setBrightness = ::applyWindowBrightness,
+                    toggleDnd = ::toggleDoNotDisturb,
+                    requestAllWirelessPermissions = {
+                        batchWirelessPermissionsLauncher.launch(container.activeControllerRepo.requiredRuntimePermissions())
                     },
-                    requestAudioCapture = { requestMediaProjection() },
-                    getDisplayRefreshRate = { readDisplayRefreshRateHz() },
+                    requestAudioCapture = ::requestMediaProjection,
+                    getDisplayRefreshRate = ::readDisplayRefreshRateHz,
                 )
             }
         }
@@ -175,14 +169,14 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         super.onResume()
         enterImmersiveMode()
         container.networkTelemetryManager.startMonitoring()
-        inputManager.registerInputDeviceListener(this, null)
-        GamepadInputBus.refreshConnectedControllers()
+        container.activeControllerRepo.startMonitoring()
+        if (::settingsVm.isInitialized) settingsVm.refreshSystemStatuses()
     }
 
     override fun onPause() {
         super.onPause()
         container.networkTelemetryManager.stopMonitoring()
-        inputManager.unregisterInputDeviceListener(this)
+        container.activeControllerRepo.stopMonitoring()
         runCatching { CookieManager.getInstance().flush() }
     }
 
@@ -191,14 +185,8 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         container.hapticsEngine.release()
     }
 
-    override fun onInputDeviceAdded(deviceId: Int) = GamepadInputBus.refreshConnectedControllers()
-    override fun onInputDeviceRemoved(deviceId: Int) = GamepadInputBus.refreshConnectedControllers()
-    override fun onInputDeviceChanged(deviceId: Int) = GamepadInputBus.refreshConnectedControllers()
-
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (GamepadInputBus.handleKeyEvent(event)) {
-            return true
-        }
+        if (GamepadInputBus.handleKeyEvent(event)) return true
         return super.dispatchKeyEvent(event)
     }
 
@@ -232,21 +220,17 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
 
     private fun readSystemVolumeNormalized(): Float {
         val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-        return (cur.toFloat() / max.toFloat()).coerceIn(0f, 1f)
+        return (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max.toFloat()).coerceIn(0f, 1f)
     }
 
     private fun writeSystemVolumeNormalized(normalized: Float) {
         val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        val target = (normalized.coerceIn(0f, 1f) * max).toInt()
-        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (normalized.coerceIn(0f, 1f) * max).toInt(), 0)
     }
 
     private fun toggleDoNotDisturb(enable: Boolean) {
         if (!notificationManager.isNotificationPolicyAccessGranted) {
-            runCatching {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
-            }
+            runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
             return
         }
         runCatching {
@@ -262,16 +246,15 @@ class MainActivity : ComponentActivity(), InputManager.InputDeviceListener {
         mediaProjectionLauncher.launch(mpm.createScreenCaptureIntent())
     }
 
-    private fun readDisplayRefreshRateHz(): Int {
-        val rate = runCatching { display?.refreshRate }.getOrNull() ?: 60f
-        return rate.toInt().coerceAtLeast(30)
-    }
+    private fun readDisplayRefreshRateHz(): Int =
+        (runCatching { display?.refreshRate }.getOrNull() ?: 60f).toInt().coerceAtLeast(30)
 }
 
 private data class ActiveStreamSession(
     val url: String,
     val provider: CloudProvider,
     val game: Game?,
+    val isStoreOrLoginMode: Boolean = false,
 )
 
 @Composable
@@ -286,20 +269,30 @@ private fun CloudGamingHubRoot(
     setSystemVolume: (Float) -> Unit,
     setBrightness: (Float) -> Unit,
     toggleDnd: (Boolean) -> Unit,
-    requestLocationPermission: () -> Unit,
+    requestAllWirelessPermissions: () -> Unit,
     requestAudioCapture: () -> Unit,
     getDisplayRefreshRate: () -> Int,
 ) {
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val appContext = LocalContext.current.applicationContext
+
     var selectedTab by remember { mutableStateOf(HubTab.HOME) }
     var activeSession by remember { mutableStateOf<ActiveStreamSession?>(null) }
     var sessionStartMs by remember { mutableLongStateOf(0L) }
     var isQuickOverlayOpen by remember { mutableStateOf(false) }
     var optionsGame by remember { mutableStateOf<Game?>(null) }
     var systemVolume by remember { mutableFloatStateOf(getSystemVolume()) }
+    var guidePulseCounter by remember { mutableIntStateOf(0) }
     var liveTelemetry by remember { mutableStateOf(LiveTelemetrySnapshot(refreshRateHz = getDisplayRefreshRate())) }
     val fpsHistory = remember { ArrayDeque<Float>(24) }
     val pingHistory = remember { ArrayDeque<Float>(24) }
+
+    val homePrimaryFocus = remember { FocusRequester() }
+    val libraryPrimaryFocus = remember { FocusRequester() }
+    val controllerPrimaryFocus = remember { FocusRequester() }
+    val telemetryPrimaryFocus = remember { FocusRequester() }
+    val settingsPrimaryFocus = remember { FocusRequester() }
 
     val homeState by homeVm.uiState.collectAsState()
     val libraryState by libraryVm.uiState.collectAsState()
@@ -311,13 +304,46 @@ private fun CloudGamingHubRoot(
     val network by container.networkTelemetryManager.diagnostics.collectAsState()
     val gamepadState by GamepadInputBus.state.collectAsState()
 
-    // Keep GamepadInputBus aware of streaming & overlay states
-    LaunchedEffect(activeSession, isQuickOverlayOpen) {
-        GamepadInputBus.isStreamingFullScreen = activeSession != null
+    val effectiveGuideMode = prefs.effectiveGuideMode(activeSession?.provider)
+
+    // Wire real Compose FocusManager moveFocus with guaranteed dead-focus recovery!
+    LaunchedEffect(selectedTab, activeSession, isQuickOverlayOpen, optionsGame) {
+        GamepadInputBus.isStreamingFullScreen = activeSession != null && !isQuickOverlayOpen
         GamepadInputBus.isQuickOverlayOpen = isQuickOverlayOpen
+        GamepadInputBus.activeGuideMode = effectiveGuideMode
+        GamepadInputBus.onSendFocusDirection = { action ->
+            val dir = when (action) {
+                GamepadAction.DPAD_UP -> FocusDirection.Up
+                GamepadAction.DPAD_DOWN -> FocusDirection.Down
+                GamepadAction.DPAD_LEFT -> FocusDirection.Left
+                GamepadAction.DPAD_RIGHT -> FocusDirection.Right
+                else -> null
+            }
+            if (dir != null) {
+                val moved = focusManager.moveFocus(dir)
+                if (!moved && activeSession == null && !isQuickOverlayOpen && optionsGame == null) {
+                    val req = when (selectedTab) {
+                        HubTab.HOME -> homePrimaryFocus
+                        HubTab.LIBRARY -> libraryPrimaryFocus
+                        HubTab.CONTROLLER -> controllerPrimaryFocus
+                        HubTab.TELEMETRY -> telemetryPrimaryFocus
+                        HubTab.SETTINGS -> settingsPrimaryFocus
+                    }
+                    runCatching { req.requestFocus() }.isSuccess
+                } else {
+                    moved
+                }
+            } else {
+                false
+            }
+        }
     }
 
-    // Periodically refresh real network telemetry while Hub is visible
+    LaunchedEffect(effectiveGuideMode) {
+        GamepadInputBus.activeGuideMode = effectiveGuideMode
+    }
+
+    // Periodic edge probe while on Hub
     LaunchedEffect(Unit) {
         while (isActive) {
             if (activeSession == null) {
@@ -328,40 +354,35 @@ private fun CloudGamingHubRoot(
         }
     }
 
-    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-
     fun launchGame(game: Game) {
-        if (!game.primaryProvider.isCloud && !game.packageName.isNullOrBlank()) {
-            scope.launch {
-                container.gameDao.recordSession(game.id, System.currentTimeMillis(), 1)
-            }
-            container.nativeGamesScanner.launchNativeGame(game.packageName)
-            return
-        }
-        // Apply per-game haptic preset automatically on launch
         controllerVm.setVibrationPreset(game.hapticPreset)
         fpsHistory.clear()
         pingHistory.clear()
         liveTelemetry = LiveTelemetrySnapshot(refreshRateHz = getDisplayRefreshRate())
         sessionStartMs = System.currentTimeMillis()
-        activeSession = ActiveStreamSession(
-            url = game.launchUrl,
-            provider = game.primaryProvider,
-            game = game,
-        )
+        activeSession = ActiveStreamSession(game.launchUrl, game.primaryProvider, game, isStoreOrLoginMode = false)
         isQuickOverlayOpen = false
         if (prefs.doNotDisturbInGame) toggleDnd(true)
         StreamingForegroundService.start(appContext, game.title, includeProjection = false)
+    }
+
+    fun openStoreOrLogin(provider: CloudProvider, isStore: Boolean) {
+        activeSession = ActiveStreamSession(
+            url = if (isStore) provider.storeUrl else provider.baseUrl,
+            provider = provider,
+            game = null,
+            isStoreOrLoginMode = true,
+        )
+        isQuickOverlayOpen = false
     }
 
     fun disconnectSession() {
         val current = activeSession
         val elapsedMinutes = ((System.currentTimeMillis() - sessionStartMs) / 60_000L).toInt().coerceAtLeast(1)
         if (current?.game != null) {
-            scope.launch {
-                container.gameDao.recordSession(current.game.id, System.currentTimeMillis(), elapsedMinutes)
-            }
+            scope.launch { container.gameDao.recordSession(current.game.id, System.currentTimeMillis(), elapsedMinutes) }
         }
+        container.linkedAccountRepo.flushCookies()
         activeSession = null
         isQuickOverlayOpen = false
         liveTelemetry = LiveTelemetrySnapshot(refreshRateHz = getDisplayRefreshRate())
@@ -369,87 +390,78 @@ private fun CloudGamingHubRoot(
         settingsVm.refreshSystemStatuses()
     }
 
-    // Centralized gamepad navigation dispatcher
+    // Global shortcut dispatcher (LB/RB, X, Y, B, Guide, Guide Pulse)
     LaunchedEffect(selectedTab, activeSession, isQuickOverlayOpen, optionsGame) {
         GamepadInputBus.actions.collect { action ->
-            if (action == GamepadAction.TOGGLE_QUICK_OVERLAY) {
-                isQuickOverlayOpen = !isQuickOverlayOpen
-                if (isQuickOverlayOpen) systemVolume = getSystemVolume()
-                return@collect
-            }
-
-            if (isQuickOverlayOpen) {
-                when (action) {
-                    GamepadAction.BACK_B, GamepadAction.CONFIRM_A -> isQuickOverlayOpen = false
-                    GamepadAction.OPTIONS_X -> controllerVm.testMotors()
-                    GamepadAction.SEARCH_Y -> if (activeSession != null) disconnectSession()
-                    else -> Unit
+            when (action) {
+                GamepadAction.TOGGLE_QUICK_OVERLAY -> {
+                    isQuickOverlayOpen = !isQuickOverlayOpen
+                    if (isQuickOverlayOpen) systemVolume = getSystemVolume()
                 }
-                return@collect
-            }
-
-            if (optionsGame != null) {
-                when (action) {
-                    GamepadAction.BACK_B -> optionsGame = null
-                    GamepadAction.CONFIRM_A -> optionsGame?.let { g ->
-                        optionsGame = null
-                        launchGame(g)
+                GamepadAction.SEND_PLATFORM_GUIDE_PULSE -> {
+                    if (activeSession != null) {
+                        isQuickOverlayOpen = false
+                        guidePulseCounter++
                     }
-                    else -> Unit
                 }
-                return@collect
-            }
-
-            if (activeSession != null) return@collect
-
-            when (selectedTab) {
-                HubTab.HOME -> when (action) {
-                    GamepadAction.DPAD_LEFT -> homeVm.moveCardFocus(-1)
-                    GamepadAction.DPAD_RIGHT -> homeVm.moveCardFocus(1)
-                    GamepadAction.SHELF_PREV_L2, GamepadAction.DPAD_UP -> homeVm.jumpShelf(-1)
-                    GamepadAction.SHELF_NEXT_R2, GamepadAction.DPAD_DOWN -> homeVm.jumpShelf(1)
-                    GamepadAction.TAB_PREV_LB -> homeVm.cycleCategory(-1)
-                    GamepadAction.TAB_NEXT_RB -> homeVm.cycleCategory(1)
-                    GamepadAction.CONFIRM_A -> homeState.focusedGame?.let(::launchGame)
-                    GamepadAction.OPTIONS_X -> optionsGame = homeState.focusedGame
-                    GamepadAction.SEARCH_Y -> {
-                        selectedTab = HubTab.LIBRARY
-                        libraryVm.setSearchActive(true)
+                else -> {
+                    if (isQuickOverlayOpen) {
+                        when (action) {
+                            GamepadAction.BACK_B -> isQuickOverlayOpen = false
+                            GamepadAction.OPTIONS_X -> controllerVm.testMotors()
+                            GamepadAction.SEARCH_Y -> if (activeSession != null) disconnectSession() else isQuickOverlayOpen = false
+                            else -> Unit
+                        }
+                        return@collect
                     }
-                    else -> Unit
-                }
-                HubTab.LIBRARY -> when (action) {
-                    GamepadAction.DPAD_LEFT -> libraryVm.moveFocusGrid(-1, 0)
-                    GamepadAction.DPAD_RIGHT -> libraryVm.moveFocusGrid(1, 0)
-                    GamepadAction.DPAD_UP -> libraryVm.moveFocusGrid(0, -1)
-                    GamepadAction.DPAD_DOWN -> libraryVm.moveFocusGrid(0, 1)
-                    GamepadAction.TAB_PREV_LB -> libraryVm.cycleCategory(-1)
-                    GamepadAction.TAB_NEXT_RB -> libraryVm.cycleCategory(1)
-                    GamepadAction.OPTIONS_X -> libraryVm.cycleSort()
-                    GamepadAction.SEARCH_Y -> libraryVm.setSearchActive(!libraryState.isSearchActive)
-                    GamepadAction.CONFIRM_A -> libraryState.focusedGame?.let(::launchGame)
-                    GamepadAction.BACK_B -> if (libraryState.isSearchActive) {
-                        libraryVm.setSearchActive(false)
-                    } else {
-                        selectedTab = HubTab.HOME
+                    if (optionsGame != null) {
+                        if (action == GamepadAction.BACK_B) optionsGame = null
+                        return@collect
                     }
-                    else -> Unit
-                }
-                HubTab.CONTROLLER -> when (action) {
-                    GamepadAction.OPTIONS_X -> controllerVm.testMotors()
-                    GamepadAction.CONFIRM_A -> controllerVm.saveProfile()
-                    GamepadAction.SEARCH_Y -> controllerVm.resetToDefaults()
-                    GamepadAction.BACK_B -> selectedTab = HubTab.HOME
-                    else -> Unit
-                }
-                HubTab.TELEMETRY -> when (action) {
-                    GamepadAction.CONFIRM_A, GamepadAction.OPTIONS_X -> telemetryVm.runDiagnosticProbe()
-                    GamepadAction.BACK_B -> selectedTab = HubTab.HOME
-                    else -> Unit
-                }
-                HubTab.SETTINGS -> when (action) {
-                    GamepadAction.BACK_B -> selectedTab = HubTab.HOME
-                    else -> Unit
+                    if (activeSession != null) {
+                        if (activeSession?.isStoreOrLoginMode == true && action == GamepadAction.BACK_B) {
+                            disconnectSession()
+                        }
+                        return@collect
+                    }
+                    when (selectedTab) {
+                        HubTab.HOME -> when (action) {
+                            GamepadAction.TAB_PREV_LB -> homeVm.cycleCategory(-1)
+                            GamepadAction.TAB_NEXT_RB -> homeVm.cycleCategory(1)
+                            GamepadAction.OPTIONS_X -> optionsGame = homeState.focusedGame
+                            GamepadAction.SEARCH_Y -> {
+                                selectedTab = HubTab.LIBRARY
+                                libraryVm.setSearchActive(true)
+                            }
+                            else -> Unit
+                        }
+                        HubTab.LIBRARY -> when (action) {
+                            GamepadAction.TAB_PREV_LB -> libraryVm.cycleCategory(-1)
+                            GamepadAction.TAB_NEXT_RB -> libraryVm.cycleCategory(1)
+                            GamepadAction.OPTIONS_X -> libraryVm.cycleSort()
+                            GamepadAction.SEARCH_Y -> libraryVm.setSearchActive(!libraryState.isSearchActive)
+                            GamepadAction.BACK_B -> if (libraryState.isSearchActive) {
+                                libraryVm.setSearchActive(false)
+                            } else {
+                                selectedTab = HubTab.HOME
+                            }
+                            else -> Unit
+                        }
+                        HubTab.CONTROLLER -> when (action) {
+                            GamepadAction.OPTIONS_X -> controllerVm.testMotors()
+                            GamepadAction.SEARCH_Y -> controllerVm.resetToDefaults()
+                            GamepadAction.BACK_B -> selectedTab = HubTab.HOME
+                            else -> Unit
+                        }
+                        HubTab.TELEMETRY -> when (action) {
+                            GamepadAction.OPTIONS_X -> telemetryVm.runDiagnosticProbe()
+                            GamepadAction.BACK_B -> selectedTab = HubTab.HOME
+                            else -> Unit
+                        }
+                        HubTab.SETTINGS -> {
+                            if (action == GamepadAction.BACK_B) selectedTab = HubTab.HOME
+                        }
+                    }
                 }
             }
         }
@@ -458,10 +470,11 @@ private fun CloudGamingHubRoot(
     Box(modifier = Modifier.fillMaxSize()) {
         val currentSession = activeSession
         if (currentSession != null) {
-            // Keep WebView mounted & live underneath the Quick Overlay
             StreamingScreen(
                 url = currentSession.url,
                 provider = currentSession.provider,
+                isStoreOrLoginMode = currentSession.isStoreOrLoginMode,
+                guidePulseCounter = guidePulseCounter,
                 telemetry = liveTelemetry,
                 network = network,
                 controllerState = gamepadState,
@@ -494,37 +507,48 @@ private fun CloudGamingHubRoot(
                 onRumbleReceived = { strong, weak, durationMs ->
                     container.hapticsEngine.rumble(strong, weak, durationMs)
                 },
-                onAuthCookieDetected = { settingsVm.refreshSystemStatuses() },
+                onAuthStateDetected = { provider, signedIn ->
+                    scope.launch {
+                        container.linkedAccountRepo.markSessionDetected(provider, signedIn)
+                        settingsVm.refreshSystemStatuses()
+                    }
+                },
                 onToggleOverlay = {
                     isQuickOverlayOpen = !isQuickOverlayOpen
                     if (isQuickOverlayOpen) systemVolume = getSystemVolume()
                 },
+                onReturnToHub = ::disconnectSession,
             )
         } else {
             Crossfade(targetState = selectedTab, label = "hub_tabs") { tab ->
                 when (tab) {
                     HubTab.HOME -> HomeScreen(
                         state = homeState,
+                        primaryFocusRequester = homePrimaryFocus,
                         onCategorySelected = homeVm::selectCategory,
-                        onFocusCard = homeVm::focusGame,
+                        onGameFocused = homeVm::onGameFocused,
                         onLaunchGame = ::launchGame,
                         onOpenGameOptions = { optionsGame = it },
+                        onBrowseStore = { openStoreOrLogin(it, isStore = true) },
                         onAmbientColorChanged = homeVm::setExtractedAmbientColor,
                         onTelemetryClick = { selectedTab = HubTab.TELEMETRY },
                     )
                     HubTab.LIBRARY -> LibraryScreen(
                         state = libraryState,
+                        primaryFocusRequester = libraryPrimaryFocus,
                         onCategorySelected = libraryVm::selectCategory,
                         onFilterSelected = libraryVm::selectFilter,
                         onSortSelected = libraryVm::selectSort,
                         onSearchQueryChanged = libraryVm::setSearchQuery,
                         onSearchActiveChanged = libraryVm::setSearchActive,
-                        onFocusIndex = libraryVm::focusIndex,
+                        onGameFocused = libraryVm::onGameFocused,
                         onLaunchGame = ::launchGame,
+                        onBrowseStore = { openStoreOrLogin(it, isStore = true) },
                         onTelemetryClick = { selectedTab = HubTab.TELEMETRY },
                     )
                     HubTab.CONTROLLER -> ControllerStudioScreen(
                         state = controllerState,
+                        primaryFocusRequester = controllerPrimaryFocus,
                         onUpdateProfile = controllerVm::updateProfile,
                         onSelectPreset = controllerVm::setVibrationPreset,
                         onTestMotors = controllerVm::testMotors,
@@ -533,18 +557,19 @@ private fun CloudGamingHubRoot(
                     )
                     HubTab.TELEMETRY -> TelemetryScreen(
                         state = telemetryState,
+                        primaryFocusRequester = telemetryPrimaryFocus,
                         onRunProbe = telemetryVm::runDiagnosticProbe,
                     )
                     HubTab.SETTINGS -> SettingsScreen(
                         state = settingsState,
-                        onOpenWebLogin = { provider ->
-                            sessionStartMs = System.currentTimeMillis()
-                            activeSession = ActiveStreamSession(provider.baseUrl, provider, null)
-                        },
-                        onOpenOAuthFallback = settingsVm::openOAuthLogin,
+                        primaryFocusRequester = settingsPrimaryFocus,
+                        onOpenWebLogin = { openStoreOrLogin(it, isStore = false) },
+                        onSignOut = settingsVm::signOutProvider,
+                        onSetGlobalGuideMode = settingsVm::setGlobalGuideMode,
+                        onSetProviderGuideMode = settingsVm::setProviderGuideMode,
                         onSyncCatalog = { settingsVm.syncCatalogNow(true) },
                         onSaveApiKeys = settingsVm::saveApiKeys,
-                        onRequestLocationPermission = requestLocationPermission,
+                        onGrantAllWirelessPermissions = requestAllWirelessPermissions,
                         onRequestAudioCapture = requestAudioCapture,
                         onOpenDndSettings = settingsVm::openDndPermissionSettings,
                         onOpenAccessibilitySettings = settingsVm::openAccessibilitySettings,
@@ -553,33 +578,34 @@ private fun CloudGamingHubRoot(
                 }
             }
 
-            // Floating bottom dock & legend bar matching screenshots
             val hints = when (selectedTab) {
                 HubTab.HOME -> listOf(
-                    HintItem("LB/RB", "Switch Tabs", kind = HintKind.BUMPER),
-                    HintItem("L2/R2", "Jump Shelves", kind = HintKind.BUMPER),
+                    HintItem("LB/RB", "Switch Categories", kind = HintKind.BUMPER),
+                    HintItem("+", "Navigate", kind = HintKind.DPAD),
                     HintItem("A", "Play", color = CghTokens.ButtonA),
+                    HintItem("X", "Options", color = CghTokens.ButtonX),
                     HintItem("Y", "Search", color = CghTokens.ButtonY),
                     HintItem("Guide", "Quick Overlay", kind = HintKind.GUIDE),
                 )
                 HubTab.LIBRARY -> listOf(
-                    HintItem("LB/RB", "Switch Tabs", kind = HintKind.BUMPER),
+                    HintItem("LB/RB", "Switch Categories", kind = HintKind.BUMPER),
                     HintItem("+", "Navigate", kind = HintKind.DPAD),
-                    HintItem("A", "Select", color = CghTokens.ButtonA),
+                    HintItem("A", "Launch", color = CghTokens.ButtonA),
                     HintItem("X", "Sort", color = CghTokens.ButtonX),
                     HintItem("Y", "Search", color = CghTokens.ButtonY),
                     HintItem("Guide", "Quick Overlay", kind = HintKind.GUIDE),
                 )
                 HubTab.CONTROLLER -> listOf(
                     HintItem("B", "Back", color = CghTokens.ButtonB),
-                    HintItem("+", "D-Pad Navigate", kind = HintKind.DPAD),
-                    HintItem("A", "Select / Save", color = CghTokens.ButtonA),
+                    HintItem("+", "Navigate / Adjust", kind = HintKind.DPAD),
+                    HintItem("A", "Toggle / Save", color = CghTokens.ButtonA),
                     HintItem("X", "Test Rumble", color = CghTokens.ButtonX),
                     HintItem("Y", "Reset", color = CghTokens.ButtonY),
-                    HintItem("Guide", "Quick Overlay", kind = HintKind.GUIDE),
                 )
                 else -> listOf(
                     HintItem("B", "Home", color = CghTokens.ButtonB),
+                    HintItem("+", "Navigate", kind = HintKind.DPAD),
+                    HintItem("A", "Select", color = CghTokens.ButtonA),
                     HintItem("Guide", "Quick Overlay", kind = HintKind.GUIDE),
                 )
             }
@@ -591,22 +617,32 @@ private fun CloudGamingHubRoot(
             )
         }
 
-        // Slide-In Quick Overlay over Hub OR live full-screen game
         QuickOverlayDrawer(
             visible = isQuickOverlayOpen,
             isSessionActive = activeSession != null,
             activeGame = activeSession?.game,
+            activeProvider = activeSession?.provider,
             telemetry = liveTelemetry,
             network = network,
             controllerState = gamepadState,
             profile = controllerState.profile,
             prefs = prefs,
+            effectiveGuideMode = effectiveGuideMode,
             systemVolume = systemVolume,
             brightness = prefs.brightnessOverride,
             onHapticStrengthChange = { v -> controllerVm.updateProfile { it.copy(globalHapticStrength = v) } },
             onTriggerImpulseToggle = { en -> controllerVm.updateProfile { it.copy(triggerImpulseEnabled = en) } },
             onTestRumble = controllerVm::testMotors,
             onPresetSelected = controllerVm::setVibrationPreset,
+            onGuideModeChanged = { mode ->
+                val prov = activeSession?.provider
+                if (prov != null) settingsVm.setProviderGuideMode(prov, mode)
+                else settingsVm.setGlobalGuideMode(mode)
+            },
+            onOpenPlatformGuide = {
+                isQuickOverlayOpen = false
+                guidePulseCounter++
+            },
             onCustomRemapToggle = { en -> scope.launch { container.prefsRepo.setCustomRemapEnabled(en) } },
             onDndToggle = { en ->
                 toggleDnd(en)
@@ -626,7 +662,6 @@ private fun CloudGamingHubRoot(
             onResumeOrClose = { isQuickOverlayOpen = false },
         )
 
-        // Game Options Modal (X button)
         optionsGame?.let { g ->
             GameOptionsModal(
                 game = g,
@@ -651,7 +686,6 @@ private fun CloudGamingHubRoot(
             )
         }
 
-        // GitHub Auto-Updater Liquid Glass Modal
         UpdateModal(
             state = updateState,
             currentVersion = container.appUpdateManager.currentVersion,
@@ -659,9 +693,7 @@ private fun CloudGamingHubRoot(
             onInstallApk = container.appUpdateManager::triggerApkInstall,
             onOpenInstallPermission = container.appUpdateManager::openInstallPermissionSettings,
             onDismissLater = { tag ->
-                if (!tag.isNullOrBlank()) {
-                    scope.launch { container.prefsRepo.setDismissedUpdateTag(tag) }
-                }
+                if (!tag.isNullOrBlank()) scope.launch { container.prefsRepo.setDismissedUpdateTag(tag) }
                 container.appUpdateManager.dismiss()
             },
         )

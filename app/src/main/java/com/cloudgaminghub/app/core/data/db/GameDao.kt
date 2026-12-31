@@ -8,20 +8,23 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface GameDao {
-    @Query("SELECT * FROM games ORDER BY lastPlayedEpochMs DESC, title ASC")
+    @Query("SELECT * FROM games ORDER BY lastPlayedEpochMs DESC, isFreeToPlay DESC, title ASC")
     fun observeAllGames(): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games")
+    suspend fun getAllGamesSnapshot(): List<GameEntity>
 
     @Query("SELECT * FROM games WHERE id = :id LIMIT 1")
     suspend fun getGameById(id: String): GameEntity?
-
-    @Query("SELECT * FROM games WHERE isInstalled = 1")
-    suspend fun getInstalledGames(): List<GameEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertGames(games: List<GameEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertGame(game: GameEntity)
+
+    @Query("DELETE FROM games")
+    suspend fun clearAllGames()
 
     @Query("UPDATE games SET isFavorite = :favorite WHERE id = :id")
     suspend fun setFavorite(id: String, favorite: Boolean)
@@ -47,11 +50,8 @@ interface GameDao {
         altCoverUrlsJson: String,
     )
 
-    @Query("UPDATE games SET estimatedPingMs = :pingMs WHERE isInstalled = 0")
+    @Query("UPDATE games SET estimatedPingMs = :pingMs")
     suspend fun updateCloudEstimatedPing(pingMs: Int?)
-
-    @Query("DELETE FROM games WHERE id = :id AND isInstalled = 1")
-    suspend fun deleteInstalledGameById(id: String)
 
     @Query("SELECT COUNT(*) FROM games")
     suspend fun countGames(): Int

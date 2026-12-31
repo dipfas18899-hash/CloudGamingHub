@@ -23,9 +23,13 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -34,8 +38,10 @@ import androidx.compose.ui.unit.sp
 import com.cloudgaminghub.app.core.data.model.CloudProvider
 import com.cloudgaminghub.app.core.data.model.Game
 import com.cloudgaminghub.app.core.data.model.HapticPreset
+import com.cloudgaminghub.app.core.ui.focus.gamepadFocusable
 import com.cloudgaminghub.app.core.ui.glass.liquidGlass
 import com.cloudgaminghub.app.core.ui.theme.CghTokens
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -48,6 +54,12 @@ fun GameOptionsModal(
     onSelectHapticPreset: (String, HapticPreset) -> Unit,
     onSelectArtworkIndex: (String, Int) -> Unit,
 ) {
+    val playRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(50)
+        runCatching { playRequester.requestFocus() }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -65,13 +77,11 @@ fun GameOptionsModal(
                 )
                 .clickable(enabled = false) {}
                 .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(15.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(14.dp)),
+                    modifier = Modifier.size(72.dp).clip(RoundedCornerShape(14.dp)),
                 ) {
                     GameArtworkImage(
                         url = game.activeCoverUrl,
@@ -81,22 +91,27 @@ fun GameOptionsModal(
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
+                    Text(game.title.uppercase(), color = CghTokens.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Black)
                     Text(
-                        text = game.title.uppercase(),
-                        color = CghTokens.TextPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Black,
+                        "${game.studio.uppercase()} • ${game.genre.uppercase()}",
+                        color = CghTokens.TextSecondary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "${game.studio.uppercase()} • ${game.genre.uppercase()}",
-                        color = CghTokens.TextSecondary,
-                        fontSize = 11.sp,
+                        game.subtitleBadges,
+                        color = if (game.isFreeToPlay) CghTokens.HealthyGreen else CghTokens.CyanStart,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(CghTokens.PillRadius))
+                        .gamepadFocusable(
+                            shape = RoundedCornerShape(CghTokens.PillRadius),
+                            onActivate = { onToggleFavorite(game.id, !game.isFavorite) },
+                        )
                         .background(if (game.isFavorite) CghTokens.CoralStart.copy(alpha = 0.25f) else Color(0x28FFFFFF))
                         .border(1.dp, if (game.isFavorite) CghTokens.CoralStart else Color(0x30FFFFFF), RoundedCornerShape(CghTokens.PillRadius))
                         .clickable { onToggleFavorite(game.id, !game.isFavorite) }
@@ -110,12 +125,7 @@ fun GameOptionsModal(
                         tint = if (game.isFavorite) CghTokens.CoralStart else CghTokens.TextPrimary,
                         modifier = Modifier.size(16.dp),
                     )
-                    Text(
-                        text = if (game.isFavorite) "FAVORITED" else "FAVORITE",
-                        color = CghTokens.TextPrimary,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Text(if (game.isFavorite) "FAVORITED" else "FAVORITE", color = CghTokens.TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -124,12 +134,14 @@ fun GameOptionsModal(
             }
 
             if (game.availableProviders.size > 1) {
-                OptionSection("CLOUD PROVIDER") {
+                OptionSection("CHOOSE CLOUD PLATFORM") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         game.availableProviders.forEach { provider ->
+                            val freeTag = if (game.isFreeOn(provider)) " • FREE" else ""
                             SelectableChip(
-                                label = provider.displayName,
+                                label = "${provider.displayName}$freeTag",
                                 selected = provider == game.primaryProvider,
+                                accent = if (game.isFreeOn(provider)) CghTokens.HealthyGreen else CghTokens.CoralStart,
                                 onClick = { onSelectProvider(game.id, provider) },
                             )
                         }
@@ -159,6 +171,10 @@ fun GameOptionsModal(
                                 modifier = Modifier
                                     .size(58.dp)
                                     .clip(RoundedCornerShape(10.dp))
+                                    .gamepadFocusable(
+                                        shape = RoundedCornerShape(10.dp),
+                                        onActivate = { onSelectArtworkIndex(game.id, idx) },
+                                    )
                                     .border(
                                         width = if (selected) 2.dp else 1.dp,
                                         color = if (selected) CghTokens.CoralStart else Color(0x28FFFFFF),
@@ -181,13 +197,14 @@ fun GameOptionsModal(
             }
 
             Spacer(Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(CghTokens.PillRadius))
+                        .gamepadFocusable(
+                            shape = RoundedCornerShape(CghTokens.PillRadius),
+                            onActivate = onDismiss,
+                        )
                         .background(Color(0x28FFFFFF))
                         .clickable(onClick = onDismiss)
                         .padding(horizontal = 18.dp, vertical = 10.dp),
@@ -199,7 +216,15 @@ fun GameOptionsModal(
                 }
                 Row(
                     modifier = Modifier
+                        .focusRequester(playRequester)
                         .clip(RoundedCornerShape(CghTokens.PillRadius))
+                        .gamepadFocusable(
+                            shape = RoundedCornerShape(CghTokens.PillRadius),
+                            onActivate = {
+                                onDismiss()
+                                onLaunch(game)
+                            },
+                        )
                         .background(CghTokens.BrandGradient)
                         .clickable {
                             onDismiss()
@@ -210,7 +235,7 @@ fun GameOptionsModal(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     FaceButtonGlyph("A", Color.White, filled = true, size = 16.dp, fontSize = 9.sp)
-                    Text("PLAY NOW", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Black)
+                    Text(if (game.isFreeToPlay) "PLAY FREE" else "PLAY NOW", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Black)
                 }
             }
         }
@@ -219,25 +244,14 @@ fun GameOptionsModal(
 
 @Composable
 private fun OptionSection(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = title,
-            color = CghTokens.TextMuted,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.1.sp,
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text(text = title, color = CghTokens.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
         content()
     }
 }
 
 @Composable
-private fun SelectableChip(
-    label: String,
-    selected: Boolean,
-    accent: Color = CghTokens.CoralStart,
-    onClick: () -> Unit,
-) {
+private fun SelectableChip(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
     val shape = RoundedCornerShape(CghTokens.PillRadius)
     Text(
         text = label,
@@ -246,6 +260,7 @@ private fun SelectableChip(
         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
         modifier = Modifier
             .clip(shape)
+            .gamepadFocusable(shape = shape, onActivate = onClick)
             .background(if (selected) accent.copy(alpha = 0.28f) else Color(0x1FFFFFFF))
             .border(1.dp, if (selected) accent else Color(0x28FFFFFF), shape)
             .clickable(onClick = onClick)

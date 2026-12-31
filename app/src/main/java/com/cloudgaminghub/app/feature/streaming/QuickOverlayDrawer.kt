@@ -25,38 +25,38 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.DisplaySettings
 import androidx.compose.material.icons.rounded.DoNotDisturb
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NetworkPing
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cloudgaminghub.app.core.data.controller.ActiveControllerState
+import com.cloudgaminghub.app.core.data.model.CloudProvider
 import com.cloudgaminghub.app.core.data.model.ControllerProfile
 import com.cloudgaminghub.app.core.data.model.Game
+import com.cloudgaminghub.app.core.data.model.GuideButtonMode
 import com.cloudgaminghub.app.core.data.model.HapticPreset
 import com.cloudgaminghub.app.core.data.model.LiveTelemetrySnapshot
 import com.cloudgaminghub.app.core.data.model.NetworkDiagnostics
@@ -65,37 +65,45 @@ import com.cloudgaminghub.app.core.data.prefs.UserPrefs
 import com.cloudgaminghub.app.core.ui.components.BrandAppIcon
 import com.cloudgaminghub.app.core.ui.components.ControllerHintLegendBar
 import com.cloudgaminghub.app.core.ui.components.FaceButtonGlyph
-import com.cloudgaminghub.app.core.ui.components.GlassSwitch
 import com.cloudgaminghub.app.core.ui.components.HapticWaveformVisualizer
 import com.cloudgaminghub.app.core.ui.components.HintItem
 import com.cloudgaminghub.app.core.ui.components.HintKind
-import com.cloudgaminghub.app.core.ui.components.SegmentedGlassSlider
 import com.cloudgaminghub.app.core.ui.components.SparklineChart
+import com.cloudgaminghub.app.core.ui.focus.GamepadDropdownButton
+import com.cloudgaminghub.app.core.ui.focus.GamepadSliderRow
+import com.cloudgaminghub.app.core.ui.focus.GamepadSwitchRow
+import com.cloudgaminghub.app.core.ui.focus.gamepadFocusable
 import com.cloudgaminghub.app.core.ui.glass.liquidGlass
-import com.cloudgaminghub.app.core.ui.input.ControllerLiveState
 import com.cloudgaminghub.app.core.ui.theme.CghTokens
+import kotlinx.coroutines.delay
 
 /**
- * Pixel-faithful slide-in Liquid Glass Quick Overlay matching 04-quick-overlay-hub.png
- * and 05-quick-overlay-ingame.png. Slides cleanly over either the Hub or live full-screen
- * gameplay WITHOUT pausing or disconnecting the WebRTC stream.
+ * 100% Controller-Navigable Focus-Trapped Slide-In Quick Overlay v1.1.0:
+ * - Reads real Bluetooth vs USB controller state from ActiveControllerRepository
+ * - Guide Button Mode switch (PLATFORM_FIRST vs APP_FIRST) right inside the drawer
+ * - Prominent "OPEN XBOX / GAME GUIDE" action pulsing HTML5 Gamepad buttons[16]
+ * - D-Pad Left/Right adjusts sliders (Haptics, Brightness, Volume) cleanly without losing focus
  */
 @Composable
 fun QuickOverlayDrawer(
     visible: Boolean,
     isSessionActive: Boolean,
     activeGame: Game?,
+    activeProvider: CloudProvider?,
     telemetry: LiveTelemetrySnapshot,
     network: NetworkDiagnostics,
-    controllerState: ControllerLiveState,
+    controllerState: ActiveControllerState,
     profile: ControllerProfile,
     prefs: UserPrefs,
+    effectiveGuideMode: GuideButtonMode,
     systemVolume: Float,
     brightness: Float,
     onHapticStrengthChange: (Float) -> Unit,
     onTriggerImpulseToggle: (Boolean) -> Unit,
     onTestRumble: () -> Unit,
     onPresetSelected: (HapticPreset) -> Unit,
+    onGuideModeChanged: (GuideButtonMode) -> Unit,
+    onOpenPlatformGuide: () -> Unit,
     onCustomRemapToggle: (Boolean) -> Unit,
     onDndToggle: (Boolean) -> Unit,
     onPerformanceModeSelected: (PerformanceMode) -> Unit,
@@ -106,38 +114,35 @@ fun QuickOverlayDrawer(
     onResumeOrClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var presetMenuOpen by remember { mutableStateOf(false) }
-    var perfMenuOpen by remember { mutableStateOf(false) }
+    val firstFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(visible) {
+        if (visible) {
+            delay(70)
+            runCatching { firstFocusRequester.requestFocus() }
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Light scrim dismiss background (does NOT dim game completely or stop rendering)
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
+        AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x3D05060A))
+                    .background(Color(0x4505060A))
                     .clickable(onClick = onResumeOrClose),
             ) {
                 ControllerHintLegendBar(
                     items = listOf(
                         HintItem("B", "Close Overlay", color = CghTokens.ButtonB),
-                        HintItem("+", "Navigate", kind = HintKind.DPAD),
-                        HintItem("A", "Select", color = CghTokens.ButtonA),
+                        HintItem("+", "Navigate / Adjust", kind = HintKind.DPAD),
+                        HintItem("A", "Select / Toggle", color = CghTokens.ButtonA),
                         HintItem("X", "Test Rumble", color = CghTokens.ButtonX),
-                        HintItem("Y", if (isSessionActive) "Disconnect" else "Session Actions", color = CghTokens.ButtonY),
+                        HintItem("Y", if (isSessionActive) "Disconnect" else "Close", color = CghTokens.ButtonY),
                     ),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 24.dp, bottom = 14.dp),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 14.dp),
                 )
             }
         }
 
-        // Right-side translucent Liquid Glass drawer
         AnimatedVisibility(
             visible = visible,
             enter = slideInHorizontally(initialOffsetX = { it + 48 }) + fadeIn(),
@@ -152,56 +157,86 @@ fun QuickOverlayDrawer(
                     .fillMaxHeight()
                     .liquidGlass(
                         shape = RoundedCornerShape(CghTokens.PanelRadius),
-                        fillColor = Color(0xBD181C26),
+                        fillColor = Color(0xC8181C26),
                         tintAccent = CghTokens.CoralStart,
                         borderBrush = Brush.verticalGradient(
-                            listOf(
-                                CghTokens.CoralSoft.copy(alpha = 0.65f),
-                                Color(0x30FFFFFF),
-                            ),
+                            listOf(CghTokens.CoralSoft.copy(alpha = 0.65f), Color(0x30FFFFFF)),
                         ),
                     )
                     .clickable(enabled = false) {}
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
-                // Header
+                // Header reading EXACT same transport from ActiveControllerRepository
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
                 ) {
-                    BrandAppIcon(size = 40.dp)
+                    BrandAppIcon(size = 38.dp)
                     Column(modifier = Modifier.weight(1f)) {
+                        Text("QUICK OVERLAY", color = CghTokens.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp)
                         Text(
-                            text = "QUICK OVERLAY",
-                            color = CghTokens.TextPrimary,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 0.6.sp,
-                        )
-                        Text(
-                            text = "Live Session Controls • ${if (controllerState.isConnected) controllerState.deviceName else "No Controller"}",
-                            color = CghTokens.TextSecondary,
+                            text = if (controllerState.isConnected) {
+                                "${controllerState.transport.label} • ${controllerState.shortName}" +
+                                    (controllerState.batteryPercent?.let { " • $it%" } ?: "")
+                            } else {
+                                "No Controller Connected"
+                            },
+                            color = CghTokens.CyanStart,
                             fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                         )
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 HorizontalDivider(color = CghTokens.GlassDivider)
 
-                // Scrollable middle sections
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
+                    // Prominent Xbox / Platform Guide action + Mode toggle
+                    if (isSessionActive) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(firstFocusRequester)
+                                .clip(RoundedCornerShape(12.dp))
+                                .gamepadFocusable(
+                                    shape = RoundedCornerShape(12.dp),
+                                    focusedScale = 1.02f,
+                                    onActivate = onOpenPlatformGuide,
+                                )
+                                .background(Color(0xFF134B2D))
+                                .border(1.dp, CghTokens.HealthyGreen.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                                .clickable(onClick = onOpenPlatformGuide)
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Rounded.SportsEsports, contentDescription = null, tint = CghTokens.HealthyGreen, modifier = Modifier.size(18.dp))
+                                Column {
+                                    Text(
+                                        text = "OPEN ${activeProvider?.badgeLabel ?: "GAME"} GUIDE",
+                                        color = CghTokens.TextPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Black,
+                                    )
+                                    Text("Sends Nexus / Guide button pulse to stream", color = CghTokens.TextSecondary, fontSize = 9.sp)
+                                }
+                            }
+                            FaceButtonGlyph("A", CghTokens.HealthyGreen, filled = true, size = 16.dp, fontSize = 9.sp)
+                        }
+                    }
+
                     OverlaySectionHeader("LIVE TELEMETRY")
                     val pingMs = telemetry.pingMs ?: network.bestPingMs
                     val jitter = telemetry.jitterMs ?: network.estimatedJitterMs
-                    val loss = telemetry.packetLossPct
                     val pingColor = when {
                         pingMs == null -> CghTokens.TextSecondary
                         pingMs < 40 -> CghTokens.HealthyGreen
@@ -211,7 +246,7 @@ fun QuickOverlayDrawer(
                     OverlayInfoRow(
                         icon = Icons.Rounded.NetworkPing,
                         title = "Network Ping",
-                        subtitle = "Jitter: ${jitter?.let { "%.1f ms".format(it) } ?: "--"} • Loss: ${loss?.let { "%.1f%%".format(it) } ?: "--"}",
+                        subtitle = "Jitter: ${jitter?.let { "%.1f ms".format(it) } ?: "--"} • Loss: ${telemetry.packetLossPct?.let { "%.1f%%".format(it) } ?: "--"}",
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Box(Modifier.size(7.dp).clip(CircleShape).background(pingColor))
@@ -222,264 +257,168 @@ fun QuickOverlayDrawer(
                     OverlayInfoRow(
                         icon = Icons.Rounded.Speed,
                         title = "Framerate",
-                        subtitle = "${telemetry.refreshRateHz}Hz Refresh • ${if (isSessionActive) "Live" else "Ready"}",
+                        subtitle = "${telemetry.refreshRateHz}Hz Refresh • ${network.wifiStandardLabel}",
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SparklineChart(
                                 points = telemetry.fpsHistory.ifEmpty { network.pingHistory },
                                 lineColor = CghTokens.HealthyGreen,
-                                modifier = Modifier.width(56.dp).height(20.dp),
+                                modifier = Modifier.width(52.dp).height(18.dp),
                             )
-                            Text(
-                                text = telemetry.fps?.let { "$it FPS" } ?: "-- FPS",
-                                color = CghTokens.HealthyGreen,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            Text(telemetry.fps?.let { "$it FPS" } ?: "-- FPS", color = CghTokens.HealthyGreen, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
                     OverlayInfoRow(
                         icon = Icons.Rounded.Cloud,
                         title = "Cloud Stream",
-                        subtitle = if (activeGame != null) {
-                            "${activeGame.primaryProvider.displayName} • ${activeGame.regionLabel} • ${telemetry.resolutionBadge.takeIf { it != "--" } ?: activeGame.resolutionLabel}"
-                        } else {
-                            "No active session • Ready to launch"
-                        },
+                        subtitle = activeGame?.let { "${it.primaryProvider.displayName} • ${it.title}" } ?: "Ready to launch",
                     ) {}
+
+                    HorizontalDivider(color = CghTokens.GlassDivider, modifier = Modifier.padding(vertical = 2.dp))
+                    OverlaySectionHeader("GUIDE BUTTON & CONTROLS")
+
+                    OverlayInfoRow(icon = Icons.Rounded.SportsEsports, title = "Home / Guide Mode", subtitle = effectiveGuideMode.displayName) {
+                        GamepadDropdownButton(
+                            selectedLabel = if (effectiveGuideMode == GuideButtonMode.PLATFORM_FIRST) "Platform First" else "App First",
+                            options = listOf(
+                                GuideButtonMode.PLATFORM_FIRST to "Platform Guide First",
+                                GuideButtonMode.APP_FIRST to "App Overlay First",
+                            ),
+                            onSelected = onGuideModeChanged,
+                        )
+                    }
+
+                    GamepadSwitchRow(
+                        title = "Controller Custom Profile",
+                        checked = prefs.controllerCustomRemapEnabled,
+                        onCheckedChange = onCustomRemapToggle,
+                        modifier = if (!isSessionActive) Modifier.focusRequester(firstFocusRequester) else Modifier,
+                    )
+
+                    GamepadSwitchRow(
+                        title = "Do Not Disturb",
+                        checked = prefs.doNotDisturbInGame,
+                        onCheckedChange = onDndToggle,
+                        leading = { Icon(Icons.Rounded.DoNotDisturb, contentDescription = null, tint = CghTokens.TextSecondary, modifier = Modifier.size(16.dp)) },
+                    )
+
+                    GamepadSwitchRow(
+                        title = "Display Overlay Pill",
+                        subtitle = "Show FPS & Latency during stream",
+                        checked = prefs.displayOverlayInGame,
+                        onCheckedChange = onDisplayOverlayToggle,
+                        leading = { Icon(Icons.Rounded.DisplaySettings, contentDescription = null, tint = CghTokens.TextSecondary, modifier = Modifier.size(16.dp)) },
+                    )
+
+                    OverlayInfoRow(icon = Icons.Rounded.Speed, title = "Performance Mode", subtitle = null) {
+                        GamepadDropdownButton(
+                            selectedLabel = prefs.performanceMode.displayName,
+                            options = PerformanceMode.entries.map { it to it.displayName },
+                            onSelected = onPerformanceModeSelected,
+                        )
+                    }
 
                     HorizontalDivider(color = CghTokens.GlassDivider, modifier = Modifier.padding(vertical = 2.dp))
                     OverlaySectionHeader("HAPTICS & VIBRATION")
 
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Rounded.Vibration, contentDescription = null, tint = CghTokens.TextSecondary, modifier = Modifier.size(16.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Haptic Feedback Strength", color = CghTokens.TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                                Text("Dual-motor tactile vibration scaling", color = CghTokens.TextMuted, fontSize = 9.5.sp)
-                            }
-                            SegmentedGlassSlider(
-                                value = profile.globalHapticStrength,
-                                onValueChange = onHapticStrengthChange,
-                                segments = 12,
-                                modifier = Modifier.width(140.dp),
-                            )
-                        }
-                    }
+                    GamepadSliderRow(
+                        label = "Haptic Feedback Strength",
+                        value = profile.globalHapticStrength,
+                        onValueChange = onHapticStrengthChange,
+                        segments = 12,
+                    )
 
-                    OverlayInfoRow(
-                        icon = Icons.Rounded.SportsEsports,
+                    GamepadSwitchRow(
                         title = "Trigger Impulse Vibration",
-                        subtitle = null,
-                    ) {
-                        GlassSwitch(
-                            checked = profile.triggerImpulseEnabled,
-                            onCheckedChange = onTriggerImpulseToggle,
-                        )
-                    }
+                        checked = profile.triggerImpulseEnabled,
+                        onCheckedChange = onTriggerImpulseToggle,
+                        leading = { Icon(Icons.Rounded.Vibration, contentDescription = null, tint = CghTokens.TextSecondary, modifier = Modifier.size(16.dp)) },
+                    )
 
-                    OverlayInfoRow(
-                        icon = Icons.Rounded.GraphicEq,
-                        title = "Motor Test",
-                        subtitle = null,
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .gamepadFocusable(RoundedCornerShape(12.dp), onActivate = onTestRumble)
+                            .background(Color(0x28FFFFFF))
+                            .border(0.75.dp, Color(0x38FFFFFF), RoundedCornerShape(12.dp))
+                            .clickable(onClick = onTestRumble)
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0x28FFFFFF))
-                                    .border(0.75.dp, Color(0x38FFFFFF), RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onTestRumble)
-                                    .padding(horizontal = 9.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                FaceButtonGlyph("X", CghTokens.TextPrimary, filled = false, size = 14.dp, fontSize = 8.sp)
-                                Text("TAP TO RUMBLE", color = CghTokens.TextPrimary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            }
-                            HapticWaveformVisualizer(
-                                amplitude = maxOf(controllerState.leftMotorLevel, controllerState.rightMotorLevel, 0.22f),
-                                color = CghTokens.CoralSoft,
-                                modifier = Modifier.width(42.dp).height(18.dp),
-                            )
+                            Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = CghTokens.CoralSoft, modifier = Modifier.size(16.dp))
+                            FaceButtonGlyph("X", CghTokens.TextPrimary, filled = false, size = 14.dp, fontSize = 8.sp)
+                            Text("TAP TO RUMBLE", color = CghTokens.TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Black)
                         }
-                    }
-
-                    OverlayInfoRow(
-                        icon = Icons.Rounded.Speed,
-                        title = "Haptic Preset",
-                        subtitle = null,
-                    ) {
-                        Box {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0x26FFFFFF))
-                                    .border(0.75.dp, Color(0x30FFFFFF), RoundedCornerShape(8.dp))
-                                    .clickable { presetMenuOpen = true }
-                                    .padding(horizontal = 9.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(profile.vibrationProfile.displayName, color = CghTokens.TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = CghTokens.TextSecondary, modifier = Modifier.size(14.dp))
-                            }
-                            DropdownMenu(
-                                expanded = presetMenuOpen,
-                                onDismissRequest = { presetMenuOpen = false },
-                                containerColor = Color(0xF0171A25),
-                            ) {
-                                HapticPreset.entries.forEach { preset ->
-                                    DropdownMenuItem(
-                                        text = { Text(preset.displayName, color = CghTokens.TextPrimary, fontSize = 12.sp) },
-                                        onClick = {
-                                            onPresetSelected(preset)
-                                            presetMenuOpen = false
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = CghTokens.GlassDivider, modifier = Modifier.padding(vertical = 2.dp))
-                    OverlaySectionHeader("PERFORMANCE & CONTROLS")
-
-                    OverlayInfoRow(
-                        icon = Icons.Rounded.SportsEsports,
-                        title = "Controller Profile",
-                        subtitle = if (prefs.controllerCustomRemapEnabled) "Custom remap active" else "Default X-Input Layout",
-                    ) {
-                        GlassSwitch(checked = prefs.controllerCustomRemapEnabled, onCheckedChange = onCustomRemapToggle)
-                    }
-
-                    OverlayInfoRow(
-                        icon = Icons.Rounded.DoNotDisturb,
-                        title = "Do Not Disturb",
-                        subtitle = null,
-                    ) {
-                        GlassSwitch(checked = prefs.doNotDisturbInGame, onCheckedChange = onDndToggle)
-                    }
-
-                    OverlayInfoRow(
-                        icon = Icons.Rounded.Speed,
-                        title = "Performance Mode",
-                        subtitle = null,
-                    ) {
-                        Box {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0x26FFFFFF))
-                                    .border(0.75.dp, Color(0x30FFFFFF), RoundedCornerShape(8.dp))
-                                    .clickable { perfMenuOpen = true }
-                                    .padding(horizontal = 9.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(prefs.performanceMode.displayName, color = CghTokens.TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = CghTokens.TextSecondary, modifier = Modifier.size(14.dp))
-                            }
-                            DropdownMenu(
-                                expanded = perfMenuOpen,
-                                onDismissRequest = { perfMenuOpen = false },
-                                containerColor = Color(0xF0171A25),
-                            ) {
-                                PerformanceMode.entries.forEach { mode ->
-                                    DropdownMenuItem(
-                                        text = { Text(mode.displayName, color = CghTokens.TextPrimary, fontSize = 12.sp) },
-                                        onClick = {
-                                            onPerformanceModeSelected(mode)
-                                            perfMenuOpen = false
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    OverlayInfoRow(
-                        icon = Icons.Rounded.VolumeUp,
-                        title = "Audio Low Latency",
-                        subtitle = null,
-                    ) {
-                        Text(
-                            text = network.audioCodecLabel,
-                            color = CghTokens.TextPrimary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0x26FFFFFF))
-                                .border(0.75.dp, Color(0x2FFFFFFF), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                        HapticWaveformVisualizer(
+                            amplitude = maxOf(controllerState.leftMotorLevel, controllerState.rightMotorLevel, 0.25f),
+                            color = CghTokens.CoralSoft,
+                            modifier = Modifier.width(64.dp).height(18.dp),
                         )
                     }
 
-                    OverlayInfoRow(
-                        icon = Icons.Rounded.DisplaySettings,
-                        title = "Display Overlay",
-                        subtitle = "Show FPS & Latency Pill",
-                    ) {
-                        GlassSwitch(checked = prefs.displayOverlayInGame, onCheckedChange = onDisplayOverlayToggle)
+                    OverlayInfoRow(icon = Icons.Rounded.Vibration, title = "Haptic Preset", subtitle = null) {
+                        GamepadDropdownButton(
+                            selectedLabel = profile.vibrationProfile.displayName,
+                            options = HapticPreset.entries.map { it to it.displayName },
+                            onSelected = onPresetSelected,
+                        )
                     }
 
                     HorizontalDivider(color = CghTokens.GlassDivider, modifier = Modifier.padding(vertical = 2.dp))
                     OverlaySectionHeader("SESSION CONTROLS")
 
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.Brightness6, contentDescription = null, tint = CghTokens.TextSecondary, modifier = Modifier.size(16.dp))
-                        Text("Brightness", color = CghTokens.TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(88.dp))
-                        SegmentedGlassSlider(value = brightness, onValueChange = onBrightnessChange, segments = 12, modifier = Modifier.weight(1f))
-                    }
+                    GamepadSliderRow(
+                        label = "Brightness",
+                        value = brightness,
+                        onValueChange = onBrightnessChange,
+                        segments = 12,
+                        useCoralFill = false,
+                    )
 
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = CghTokens.TextSecondary, modifier = Modifier.size(16.dp))
-                        Text("System Volume", color = CghTokens.TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(88.dp))
-                        SegmentedGlassSlider(value = systemVolume, onValueChange = onVolumeChange, segments = 12, modifier = Modifier.weight(1f))
-                    }
+                    GamepadSliderRow(
+                        label = "System Volume (${network.audioCodecLabel})",
+                        value = systemVolume,
+                        onValueChange = onVolumeChange,
+                        segments = 12,
+                        useCoralFill = false,
+                    )
                 }
 
                 Spacer(Modifier.height(8.dp))
-
-                // Bottom Coral & Cyan Action Buttons matching 04/05 screenshots
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (isSessionActive) {
                         Row(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(CghTokens.PillRadius))
+                                .gamepadFocusable(RoundedCornerShape(CghTokens.PillRadius), onActivate = onDisconnectSession)
                                 .background(CghTokens.BrandGradient)
                                 .clickable(onClick = onDisconnectSession)
-                                .padding(vertical = 11.dp),
+                                .padding(vertical = 10.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            FaceButtonGlyph("Y", Color.White, filled = false, size = 16.dp, fontSize = 9.sp)
-                            Text("  DISCONNECT SESSION", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                            FaceButtonGlyph("Y", Color.White, filled = false, size = 15.dp, fontSize = 8.5.sp)
+                            Text("  DISCONNECT", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black)
                         }
                     }
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(CghTokens.PillRadius))
+                            .gamepadFocusable(RoundedCornerShape(CghTokens.PillRadius), onActivate = onResumeOrClose)
                             .background(CghTokens.CyanGradient)
                             .clickable(onClick = onResumeOrClose)
-                            .padding(vertical = 11.dp),
+                            .padding(vertical = 10.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FaceButtonGlyph("A", Color.White, filled = false, size = 16.dp, fontSize = 9.sp)
-                        Text(
-                            text = if (isSessionActive) "  RESUME GAME" else "  CLOSE OVERLAY",
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Black,
-                        )
+                        FaceButtonGlyph("A", Color.White, filled = false, size = 15.dp, fontSize = 8.5.sp)
+                        Text(if (isSessionActive) "  RESUME GAME" else "  CLOSE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black)
                     }
                 }
             }
@@ -492,9 +431,9 @@ private fun OverlaySectionHeader(text: String) {
     Text(
         text = text,
         color = CghTokens.TextMuted,
-        fontSize = 9.5.sp,
+        fontSize = 9.sp,
         fontWeight = FontWeight.ExtraBold,
-        letterSpacing = 1.1.sp,
+        letterSpacing = 1.0.sp,
         modifier = Modifier.padding(top = 2.dp),
     )
 }
@@ -507,15 +446,15 @@ private fun OverlayInfoRow(
     trailing: @Composable () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(icon, contentDescription = null, tint = CghTokens.TextSecondary, modifier = Modifier.size(16.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = CghTokens.TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = CghTokens.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             if (!subtitle.isNullOrBlank()) {
-                Text(subtitle, color = CghTokens.TextMuted, fontSize = 9.5.sp, maxLines = 1)
+                Text(subtitle, color = CghTokens.TextMuted, fontSize = 9.2.sp, maxLines = 1)
             }
         }
         trailing()

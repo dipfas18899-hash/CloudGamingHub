@@ -19,44 +19,52 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cloudgaminghub.app.core.data.model.ControllerProfile
+import com.cloudgaminghub.app.core.data.model.ControllerTransport
 import com.cloudgaminghub.app.core.data.model.HapticPreset
 import com.cloudgaminghub.app.core.ui.components.FaceButtonGlyph
-import com.cloudgaminghub.app.core.ui.components.GlassSwitch
 import com.cloudgaminghub.app.core.ui.components.HapticWaveformVisualizer
 import com.cloudgaminghub.app.core.ui.components.HubTopBar
-import com.cloudgaminghub.app.core.ui.components.SegmentedGlassSlider
+import com.cloudgaminghub.app.core.ui.focus.GamepadSliderRow
+import com.cloudgaminghub.app.core.ui.focus.GamepadSwitchRow
+import com.cloudgaminghub.app.core.ui.focus.gamepadFocusable
 import com.cloudgaminghub.app.core.ui.glass.liquidGlass
 import com.cloudgaminghub.app.core.ui.theme.CghTokens
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
- * Pixel-faithful recreation of Controller & Haptics Studio (06-controller-haptics-studio.png):
- * - Left Panel: Interactive X-Ray Controller Blueprint with real-time stick/button/trigger/motor animation
- * - Right Panel: Haptic Feedback Tuning, Stick & Trigger Calibration, Audio-to-Haptics Synthesis,
- *   and bottom Profile + A SAVE PROFILE + Y RESET TO DEFAULTS buttons.
+ * 100% D-Pad / Stick-navigable Controller & Haptics Studio v1.1.0:
+ * - Left Column (45%): Interactive X-Ray Blueprint + accurate Bluetooth vs USB readout
+ * - Right Column (55%): GamepadSliders, GamepadSwitches, Preset chips, Test Motors, Save/Reset
  */
 @Composable
 fun ControllerStudioScreen(
     state: ControllerStudioUiState,
+    primaryFocusRequester: FocusRequester,
     onUpdateProfile: ((ControllerProfile) -> ControllerProfile) -> Unit,
     onSelectPreset: (HapticPreset) -> Unit,
     onTestMotors: () -> Unit,
@@ -66,6 +74,17 @@ fun ControllerStudioScreen(
 ) {
     val profile = state.profile
     val ctrl = state.controllerState
+
+    LaunchedEffect(Unit) {
+        delay(60)
+        runCatching { primaryFocusRequester.requestFocus() }
+    }
+
+    val transportIcon = when (ctrl.transport) {
+        ControllerTransport.BLUETOOTH, ControllerTransport.WIRELESS_2_4GHZ -> Icons.Rounded.Bluetooth
+        ControllerTransport.USB -> Icons.Rounded.Usb
+        else -> Icons.Rounded.SportsEsports
+    }
 
     Box(
         modifier = modifier
@@ -81,53 +100,44 @@ fun ControllerStudioScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = CghTokens.ScreenHorizontalPadding)
-                .padding(top = 18.dp, bottom = 92.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(top = 16.dp, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             HubTopBar(
                 subtitle = "SETTINGS  >  CONTROLLER & HAPTICS STUDIO",
                 controllerState = ctrl,
                 network = state.network,
-                showConnectedName = true,
+                showFullName = true,
             )
 
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // LEFT PANEL: Interactive X-Ray Controller Blueprint
+                // LEFT COLUMN (45%): X-Ray Blueprint + real Bluetooth/USB footer
                 Column(
                     modifier = Modifier
-                        .weight(0.49f)
+                        .weight(0.45f)
                         .fillMaxHeight()
                         .liquidGlass(
                             shape = RoundedCornerShape(CghTokens.PanelRadius),
                             fillColor = Color(0xB8141A24),
                             tintAccent = Color(0xFF1F384D),
                         )
-                        .padding(20.dp),
+                        .padding(18.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Rounded.SportsEsports, contentDescription = null, tint = CghTokens.TextPrimary, modifier = Modifier.size(22.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Icon(transportIcon, contentDescription = null, tint = CghTokens.CyanStart, modifier = Modifier.size(21.dp))
                         Column {
-                            Text(
-                                text = "INTERACTIVE CONTROLLER BLUEPRINT",
-                                color = CghTokens.TextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.8.sp,
-                            )
-                            val pollInfo = ctrl.pollingRateMs?.let { ", ${it}ms Polling" } ?: ""
+                            Text("INTERACTIVE CONTROLLER BLUEPRINT", color = CghTokens.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
                             Text(
                                 text = if (ctrl.isConnected) {
-                                    "Connected via ${ctrl.connectionLabel} (${state.network.audioCodecLabel}$pollInfo)"
+                                    "${ctrl.transport.label} • ${ctrl.shortName}" + (ctrl.batteryPercent?.let { " • $it% Battery" } ?: "")
                                 } else {
-                                    "Connect Cosmic Byte / Xbox X-Input controller for live telemetry"
+                                    "Connect Bluetooth or USB X-Input controller"
                                 },
                                 color = CghTokens.TextSecondary,
-                                fontSize = 10.5.sp,
+                                fontSize = 10.sp,
                             )
                         }
                     }
@@ -136,101 +146,77 @@ fun ControllerStudioScreen(
                         state = ctrl,
                         leftDeadzonePct = (profile.leftStickDeadzone * 100).roundToInt(),
                         rightDeadzonePct = (profile.rightStickDeadzone * 100).roundToInt(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp),
                     )
 
-                    // Bottom INPUT TEST status box
                     Column(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
                             .clip(RoundedCornerShape(14.dp))
+                            .gamepadFocusable(RoundedCornerShape(14.dp), onActivate = onTestMotors)
                             .background(Color(0x5510151F))
                             .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 24.dp, vertical = 10.dp),
+                            .clickable(onClick = onTestMotors)
+                            .padding(horizontal = 20.dp, vertical = 9.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        val pollLabel = ctrl.pollingRateMs?.let { "${it}ms polling" } ?: "Standby"
                         Text(
-                            text = "INPUT TEST:",
+                            text = "${ctrl.transport.label.uppercase()} • ${ctrl.deviceName}",
                             color = CghTokens.TextPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.8.sp,
-                        )
-                        val pollLabel = ctrl.pollingRateMs?.let { "${it}ms Polling" } ?: "Ready"
-                        Text(
-                            text = if (ctrl.isConnected) {
-                                "${ctrl.deviceName} • ${ctrl.connectionLabel} ($pollLabel)"
-                            } else {
-                                "Move sticks, pull LT/RT, or press buttons to animate live"
-                            },
-                            color = CghTokens.TextSecondary,
                             fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = "Battery: ${ctrl.batteryPercent?.let { "$it%" } ?: "--"} • Input: $pollLabel • Tap/A to Test Motors",
+                            color = CghTokens.TextSecondary,
+                            fontSize = 9.5.sp,
                         )
                     }
                 }
 
-                // RIGHT PANEL: Tuning cards
+                // RIGHT COLUMN (55%): 100% D-Pad navigable tuning cards
                 Column(
                     modifier = Modifier
-                        .weight(0.51f)
+                        .weight(0.55f)
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    // Card 1: HAPTIC FEEDBACK TUNING
                     StudioPanel(icon = Icons.Rounded.GraphicEq, title = "HAPTIC FEEDBACK TUNING") {
-                        Text("Global Haptic Strength", color = CghTokens.TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                        SegmentedGlassSlider(
+                        GamepadSliderRow(
+                            label = "Global Haptic Strength",
                             value = profile.globalHapticStrength,
                             onValueChange = { v -> onUpdateProfile { it.copy(globalHapticStrength = v) } },
-                            useCoralFill = true,
+                            modifier = Modifier.focusRequester(primaryFocusRequester),
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Column(modifier = Modifier.weight(0.45f)) {
-                                Text("Trigger Impulse Vibration", color = CghTokens.TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                                Text("Analog LT/RT tactile pulse", color = CghTokens.TextMuted, fontSize = 9.5.sp)
-                            }
-                            GlassSwitch(
-                                checked = profile.triggerImpulseEnabled,
-                                onCheckedChange = { enabled -> onUpdateProfile { it.copy(triggerImpulseEnabled = enabled) } },
-                                showTextLabel = true,
-                            )
-                            Column(modifier = Modifier.weight(0.55f)) {
-                                Text("(LT / RT)", color = CghTokens.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                SegmentedGlassSlider(
-                                    value = profile.triggerImpulseStrength,
-                                    onValueChange = { v -> onUpdateProfile { it.copy(triggerImpulseStrength = v) } },
-                                    segments = 14,
-                                    useCoralFill = true,
-                                )
-                            }
-                        }
+                        GamepadSwitchRow(
+                            title = "Trigger Impulse Vibration",
+                            subtitle = "Analog LT/RT proportional tactile pulse",
+                            checked = profile.triggerImpulseEnabled,
+                            onCheckedChange = { en -> onUpdateProfile { it.copy(triggerImpulseEnabled = en) } },
+                            showTextLabel = true,
+                        )
 
-                        Text("Vibration Profile", color = CghTokens.TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
+                        GamepadSliderRow(
+                            label = "Trigger Impulse Intensity (LT / RT)",
+                            value = profile.triggerImpulseStrength,
+                            onValueChange = { v -> onUpdateProfile { it.copy(triggerImpulseStrength = v) } },
+                        )
+
+                        Text("Vibration Profile", color = CghTokens.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             HapticPreset.entries.forEach { preset ->
                                 val selected = preset == profile.vibrationProfile
                                 Row(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(10.dp))
+                                        .gamepadFocusable(RoundedCornerShape(10.dp), onActivate = { onSelectPreset(preset) })
                                         .background(if (selected) Color(0x38FFFFFF) else Color(0x1CFFFFFF))
-                                        .border(
-                                            width = 1.dp,
-                                            color = if (selected) CghTokens.CyanStart.copy(alpha = 0.8f) else Color(0x28FFFFFF),
-                                            shape = RoundedCornerShape(10.dp),
-                                        )
+                                        .border(1.dp, if (selected) CghTokens.CyanStart.copy(alpha = 0.85f) else Color(0x28FFFFFF), RoundedCornerShape(10.dp))
                                         .clickable { onSelectPreset(preset) }
                                         .padding(horizontal = 6.dp, vertical = 7.dp),
                                     horizontalArrangement = Arrangement.Center,
@@ -251,11 +237,11 @@ fun ControllerStudioScreen(
                             }
                         }
 
-                        Text("Test Vibration Pulse", color = CghTokens.TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
+                                .gamepadFocusable(RoundedCornerShape(12.dp), onActivate = onTestMotors)
                                 .background(Color(0x400E121B))
                                 .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(12.dp))
                                 .clickable(onClick = onTestMotors)
@@ -263,106 +249,52 @@ fun ControllerStudioScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            HapticWaveformVisualizer(
-                                amplitude = maxOf(ctrl.leftMotorLevel, 0.35f),
-                                color = Color(0xFF9AC5E5),
-                                modifier = Modifier.width(86.dp).height(20.dp),
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
+                            HapticWaveformVisualizer(maxOf(ctrl.leftMotorLevel, 0.32f), Color(0xFF9AC5E5), Modifier.width(80.dp).height(18.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Rounded.Bolt, contentDescription = null, tint = CghTokens.TextPrimary, modifier = Modifier.size(15.dp))
                                 FaceButtonGlyph("X", CghTokens.TextPrimary, filled = true, size = 16.dp, fontSize = 9.sp)
-                                Text(
-                                    text = "TEST MOTORS (TAP TO RUMBLE)",
-                                    color = CghTokens.TextPrimary,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                )
+                                Text("TEST MOTORS", color = CghTokens.TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
                             }
-                            HapticWaveformVisualizer(
-                                amplitude = maxOf(ctrl.rightMotorLevel, 0.35f),
-                                color = CghTokens.CoralSoft,
-                                modifier = Modifier.width(86.dp).height(20.dp),
-                            )
+                            HapticWaveformVisualizer(maxOf(ctrl.rightMotorLevel, 0.32f), CghTokens.CoralSoft, Modifier.width(80.dp).height(18.dp))
                         }
                     }
 
-                    // Card 2: STICK & TRIGGER CALIBRATION
                     StudioPanel(icon = Icons.Rounded.RadioButtonChecked, title = "STICK & TRIGGER CALIBRATION") {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Left Stick Deadzone", color = CghTokens.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                SegmentedGlassSlider(
-                                    value = profile.leftStickDeadzone / 0.30f,
-                                    onValueChange = { v -> onUpdateProfile { it.copy(leftStickDeadzone = (v * 0.30f).coerceIn(0f, 0.30f)) } },
-                                    labelText = "${(profile.leftStickDeadzone * 100).roundToInt()}%",
-                                    segments = 14,
-                                    useCoralFill = true,
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Right Stick Deadzone", color = CghTokens.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                SegmentedGlassSlider(
-                                    value = profile.rightStickDeadzone / 0.30f,
-                                    onValueChange = { v -> onUpdateProfile { it.copy(rightStickDeadzone = (v * 0.30f).coerceIn(0f, 0.30f)) } },
-                                    labelText = "${(profile.rightStickDeadzone * 100).roundToInt()}%",
-                                    segments = 14,
-                                    useCoralFill = true,
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Trigger Sensitivity (LT / RT)", color = CghTokens.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                SegmentedGlassSlider(
-                                    value = profile.triggerSensitivity,
-                                    onValueChange = { v -> onUpdateProfile { it.copy(triggerSensitivity = v) } },
-                                    segments = 14,
-                                    useCoralFill = true,
-                                )
-                            }
-                            Column(modifier = Modifier.weight(0.6f), horizontalAlignment = Alignment.End) {
-                                Text("Invert Axes", color = CghTokens.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.height(4.dp))
-                                GlassSwitch(
-                                    checked = profile.invertAxes,
-                                    onCheckedChange = { inv -> onUpdateProfile { it.copy(invertAxes = inv) } },
-                                    showTextLabel = true,
-                                )
-                            }
-                        }
+                        GamepadSliderRow(
+                            label = "Left Stick Deadzone",
+                            value = profile.leftStickDeadzone / 0.30f,
+                            labelText = "${(profile.leftStickDeadzone * 100).roundToInt()}%",
+                            onValueChange = { v -> onUpdateProfile { it.copy(leftStickDeadzone = (v * 0.30f).coerceIn(0f, 0.30f)) } },
+                        )
+                        GamepadSliderRow(
+                            label = "Right Stick Deadzone",
+                            value = profile.rightStickDeadzone / 0.30f,
+                            labelText = "${(profile.rightStickDeadzone * 100).roundToInt()}%",
+                            onValueChange = { v -> onUpdateProfile { it.copy(rightStickDeadzone = (v * 0.30f).coerceIn(0f, 0.30f)) } },
+                        )
+                        GamepadSliderRow(
+                            label = "Trigger Sensitivity (LT / RT)",
+                            value = profile.triggerSensitivity,
+                            onValueChange = { v -> onUpdateProfile { it.copy(triggerSensitivity = v) } },
+                        )
+                        GamepadSwitchRow(
+                            title = "Invert Y-Axis",
+                            checked = profile.invertAxes,
+                            onCheckedChange = { inv -> onUpdateProfile { it.copy(invertAxes = inv) } },
+                            showTextLabel = true,
+                        )
                     }
 
-                    // Card 3: AUDIO-TO-HAPTICS SYNTHESIS
-                    StudioPanel(icon = Icons.Rounded.VolumeUp, title = "AUDIO-TO-HAPTICS SYNTHESIS") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Audio Haptic Rumble", color = CghTokens.TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                                Text("Converts bass sound to physical rumble", color = CghTokens.TextMuted, fontSize = 9.5.sp)
-                            }
-                            GlassSwitch(
-                                checked = profile.audioToHapticsEnabled,
-                                onCheckedChange = { en -> onUpdateProfile { it.copy(audioToHapticsEnabled = en) } },
-                                showTextLabel = true,
-                            )
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("Frequency Filter", color = CghTokens.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Text("Low-Pass (Sub-${profile.audioCutoffHz.roundToInt()}Hz)", color = CghTokens.TextSecondary, fontSize = 10.sp)
-                            }
-                        }
+                    StudioPanel(icon = Icons.AutoMirrored.Rounded.VolumeUp, title = "AUDIO-TO-HAPTICS SYNTHESIS") {
+                        GamepadSwitchRow(
+                            title = "Audio Haptic Rumble",
+                            subtitle = "Frequency Filter: Low-Pass (Sub-${profile.audioCutoffHz.roundToInt()}Hz)",
+                            checked = profile.audioToHapticsEnabled,
+                            onCheckedChange = { en -> onUpdateProfile { it.copy(audioToHapticsEnabled = en) } },
+                            showTextLabel = true,
+                        )
                     }
 
-                    // Bottom Save / Reset Bar
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -373,17 +305,12 @@ fun ControllerStudioScreen(
                     ) {
                         Column {
                             Text(
-                                text = state.saveBanner ?: "Current Profile:",
+                                text = state.saveBanner ?: "Active Profile:",
                                 color = if (state.saveBanner != null) CghTokens.HealthyGreen else CghTokens.TextMuted,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium,
                             )
-                            Text(
-                                text = profile.name,
-                                color = CghTokens.TextPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Black,
-                            )
+                            Text(profile.name, color = CghTokens.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Black)
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -391,6 +318,7 @@ fun ControllerStudioScreen(
                                 modifier = Modifier
                                     .shadow(12.dp, RoundedCornerShape(CghTokens.PillRadius), spotColor = CghTokens.CrimsonEnd)
                                     .clip(RoundedCornerShape(CghTokens.PillRadius))
+                                    .gamepadFocusable(RoundedCornerShape(CghTokens.PillRadius), onActivate = onSaveProfile)
                                     .background(CghTokens.BrandGradient)
                                     .clickable(onClick = onSaveProfile)
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -400,10 +328,10 @@ fun ControllerStudioScreen(
                                 FaceButtonGlyph("A", Color.White, filled = true, size = 16.dp, fontSize = 9.sp)
                                 Text("SAVE PROFILE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
                             }
-
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(CghTokens.PillRadius))
+                                    .gamepadFocusable(RoundedCornerShape(CghTokens.PillRadius), onActivate = onResetDefaults)
                                     .background(CghTokens.CyanGradient)
                                     .clickable(onClick = onResetDefaults)
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -411,7 +339,7 @@ fun ControllerStudioScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 FaceButtonGlyph("Y", Color.White, filled = true, size = 16.dp, fontSize = 9.sp)
-                                Text("RESET TO DEFAULTS", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                Text("RESET DEFAULTS", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
                             }
                         }
                     }
@@ -422,27 +350,17 @@ fun ControllerStudioScreen(
 }
 
 @Composable
-private fun StudioPanel(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    content: @Composable () -> Unit,
-) {
+private fun StudioPanel(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .liquidGlass(RoundedCornerShape(20.dp), fillColor = Color(0xB8171B26))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(icon, contentDescription = null, tint = CghTokens.TextPrimary, modifier = Modifier.size(16.dp))
-            Text(
-                text = title,
-                color = CghTokens.TextPrimary,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.9.sp,
-            )
+            Text(title, color = CghTokens.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.9.sp)
         }
         content()
     }

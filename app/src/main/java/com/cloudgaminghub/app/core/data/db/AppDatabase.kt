@@ -5,9 +5,13 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
+/**
+ * Room Database v2 — purges all stale v1 local/fake rows cleanly and stores exclusively
+ * real synced cloud games across Xbox Cloud Gaming, GeForce NOW, JioGames, and OnePlay.
+ */
 @Database(
     entities = [GameEntity::class, ControllerProfileEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {

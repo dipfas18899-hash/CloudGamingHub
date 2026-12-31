@@ -14,15 +14,16 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import com.cloudgaminghub.app.core.data.model.CloudProvider
 
 class WebRtcJsBridge(
     private val onStatsReceived: (ParsedWebRtcStats) -> Unit,
     private val onRumbleReceived: (strong: Float, weak: Float, durationMs: Int) -> Unit,
+    private val onAuthDetected: (CloudProvider, Boolean) -> Unit,
 ) {
     @JavascriptInterface
     fun onWebRtcStats(statsJson: String) {
@@ -37,27 +38,38 @@ class WebRtcJsBridge(
             durationMs.coerceIn(0, 5000),
         )
     }
+
+    @JavascriptInterface
+    fun onAuthStateDetected(providerId: String, isSignedIn: Boolean) {
+        CloudProvider.fromId(providerId)?.let { onAuthDetected(it, isSignedIn) }
+    }
 }
 
 /**
- * Hardware-accelerated full-screen WebRTC streaming engine.
- * - Keeps WebView alive underneath the slide-in Quick Overlay without pausing or disconnecting.
- * - Persists first- and third-party cookies permanently via CookieManager.flush().
- * - Uses Desktop Chrome UA spoofing so India cloud services stream WebRTC directly.
+ * Hardware-accelerated full-screen WebRTC streaming engine with persistent cookies,
+ * JS auth observer, Desktop Chrome UA spoofing, and synthetic Guide button pulse injection.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun CloudStreamWebView(
     url: String,
     provider: CloudProvider,
+    isStoreOrLoginMode: Boolean,
+    guidePulseCounter: Int,
     onStatsReceived: (ParsedWebRtcStats) -> Unit,
     onRumbleReceived: (strong: Float, weak: Float, durationMs: Int) -> Unit,
+    onAuthStateDetected: (CloudProvider, Boolean) -> Unit,
     onLoadingChanged: (Boolean) -> Unit,
-    onAuthCookieDetected: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val webViewHolder = remember { arrayOfNulls<WebView>(1) }
+
+    LaunchedEffect(guidePulseCounter) {
+        if (guidePulseCounter > 0) {
+            webViewHolder[0]?.evaluateJavascript(StreamingScripts.TRIGGER_GUIDE_PULSE_JS, null)
+            webViewHolder[0]?.requestFocus()
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -109,7 +121,7 @@ fun CloudStreamWebView(
                 cookieManager.setAcceptThirdPartyCookies(this, true)
 
                 addJavascriptInterface(
-                    WebRtcJsBridge(onStatsReceived, onRumbleReceived),
+                    WebRtcJsBridge(onStatsReceived, onRumbleReceived, onAuthStateDetected),
                     "CghBridge",
                 )
 
@@ -135,6 +147,7 @@ fun CloudStreamWebView(
                         view: WebView?,
                         request: WebResourceRequest?,
                     ): Boolean {
+                        runCatching { CookieManager.getInstance().flush() }
                         val scheme = request?.url?.scheme.orEmpty()
                         return scheme != "https" && scheme != "http"
                     }
@@ -151,9 +164,9 @@ fun CloudStreamWebView(
                     override fun onPageFinished(view: WebView?, url: String?) {
                         onLoadingChanged(false)
                         view?.evaluateJavascript(StreamingScripts.TELEMETRY_AND_RUMBLE_BRIDGE_JS, null)
-                        view?.evaluateJavascript(StreamingScripts.chromeHidingJs(provider), null)
+                        val chromeJs = StreamingScripts.chromeHidingJs(provider, hideChrome = !isStoreOrLoginMode)
+                        if (chromeJs.isNotBlank()) view?.evaluateJavascript(chromeJs, null)
                         runCatching { CookieManager.getInstance().flush() }
-                        onAuthCookieDetected()
                         view?.requestFocus()
                     }
                 }
@@ -174,6 +187,7 @@ private val TRUSTED_CLOUD_HOSTS = listOf(
     "xbox.com",
     "microsoft.com",
     "live.com",
+    "microsoftonline.com",
     "geforcenow.com",
     "nvidia.com",
     "oneplay.in",

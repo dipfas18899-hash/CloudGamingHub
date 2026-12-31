@@ -1,5 +1,6 @@
 package com.cloudgaminghub.app.feature.library
 
+import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,64 +24,82 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cloudgaminghub.app.core.data.model.CloudProvider
 import com.cloudgaminghub.app.core.data.model.Game
 import com.cloudgaminghub.app.core.data.model.LibraryCategory
 import com.cloudgaminghub.app.core.data.model.LibraryFilter
 import com.cloudgaminghub.app.core.data.model.SortOption
-import com.cloudgaminghub.app.core.ui.components.FaceButtonGlyph
 import com.cloudgaminghub.app.core.ui.components.GameSquareCard
 import com.cloudgaminghub.app.core.ui.components.HubTopBar
+import com.cloudgaminghub.app.core.ui.focus.GamepadDropdownButton
+import com.cloudgaminghub.app.core.ui.focus.gamepadFocusable
 import com.cloudgaminghub.app.core.ui.glass.liquidGlass
 import com.cloudgaminghub.app.core.ui.theme.CghTokens
+import kotlinx.coroutines.delay
 
 /**
- * Pixel-faithful recreation of Library Screen (02-library-screen.png):
- * - Search pill, telemetry pill, category tabs, filter chips, X SORT dropdown
- * - Responsive 5-column tablet grid of square game cards
+ * Cloud-Only LibraryScreen matching the attached v1.1.0 reference image:
+ * - Accurate live counts (NEVER hardcoded 142)
+ * - Free-to-Play + Free on Xbox/GeForce NOW/JioGames/OnePlay filter pills
+ * - Typo-tolerant fuzzy search bar (D-Pad Down / B hides keyboard and jumps straight to grid)
+ * - Browse Live Store quick actions for zero-missing-game guarantee
+ * - Keyed 5-column tablet LazyVerticalGrid tuned for 3,000+ cloud games
  */
 @Composable
 fun LibraryScreen(
     state: LibraryUiState,
+    primaryFocusRequester: FocusRequester,
     onCategorySelected: (LibraryCategory) -> Unit,
     onFilterSelected: (LibraryFilter) -> Unit,
     onSortSelected: (SortOption) -> Unit,
     onSearchQueryChanged: (String) -> Unit,
     onSearchActiveChanged: (Boolean) -> Unit,
-    onFocusIndex: (Int) -> Unit,
+    onGameFocused: (Game) -> Unit,
     onLaunchGame: (Game) -> Unit,
+    onBrowseStore: (CloudProvider) -> Unit,
     onTelemetryClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var sortMenuExpanded by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
+    val searchFieldRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
 
-    LaunchedEffect(state.focusedIndex) {
-        if (state.games.isNotEmpty() && state.focusedIndex in state.games.indices) {
-            runCatching { gridState.animateScrollToItem(state.focusedIndex) }
+    LaunchedEffect(state.isSearchActive) {
+        if (state.isSearchActive) {
+            delay(50)
+            runCatching { searchFieldRequester.requestFocus() }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(60)
+        if (!state.isSearchActive) {
+            runCatching { primaryFocusRequester.requestFocus() }
         }
     }
 
@@ -98,14 +117,14 @@ fun LibraryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = CghTokens.ScreenHorizontalPadding)
-                .padding(top = 18.dp),
+                .padding(top = 16.dp),
         ) {
             HubTopBar(
-                subtitle = "LIBRARY",
+                subtitle = "LIBRARY > ${state.activeCategory.label.uppercase()}",
                 activeCategory = state.activeCategory,
                 onCategorySelected = onCategorySelected,
                 searchPlaceholder = if (state.searchQuery.isBlank()) {
-                    "Search ${state.totalCount} titles, providers, or genres..."
+                    "Search titles, providers, or genres..."
                 } else {
                     state.searchQuery
                 },
@@ -116,19 +135,23 @@ fun LibraryScreen(
             )
 
             if (state.isSearchActive) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(9.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .liquidGlass(RoundedCornerShape(14.dp), fillColor = Color(0xCC181C28))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .liquidGlass(RoundedCornerShape(14.dp), fillColor = Color(0xD9181C28))
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(Icons.Rounded.Search, contentDescription = null, tint = CghTokens.CoralSoft, modifier = Modifier.size(18.dp))
                     Box(modifier = Modifier.weight(1f)) {
                         if (state.searchQuery.isEmpty()) {
-                            Text("Type a game title, provider (Xbox, GeForce, OnePlay, JioGames), or genre...", color = CghTokens.TextMuted, fontSize = 13.sp)
+                            Text(
+                                "Fuzzy search: try \"fornite\", \"forza 5\", \"spiderman\", \"cod\"...",
+                                color = CghTokens.TextMuted,
+                                fontSize = 12.5.sp,
+                            )
                         }
                         BasicTextField(
                             value = state.searchQuery,
@@ -136,7 +159,24 @@ fun LibraryScreen(
                             singleLine = true,
                             textStyle = TextStyle(color = CghTokens.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium),
                             cursorBrush = SolidColor(CghTokens.CoralStart),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(searchFieldRequester)
+                                .onPreviewKeyEvent { ev ->
+                                    if (ev.type == KeyEventType.KeyDown && (
+                                            ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+                                                ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_BUTTON_B ||
+                                                ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_ESCAPE
+                                            )
+                                    ) {
+                                        keyboard?.hide()
+                                        onSearchActiveChanged(false)
+                                        runCatching { primaryFocusRequester.requestFocus() }
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                },
                         )
                     }
                     Icon(
@@ -144,79 +184,91 @@ fun LibraryScreen(
                         contentDescription = "Clear search",
                         tint = CghTokens.TextSecondary,
                         modifier = Modifier
-                            .size(18.dp)
+                            .size(20.dp)
+                            .gamepadFocusable(
+                                shape = RoundedCornerShape(99.dp),
+                                onActivate = {
+                                    onSearchQueryChanged("")
+                                    keyboard?.hide()
+                                    onSearchActiveChanged(false)
+                                    runCatching { primaryFocusRequester.requestFocus() }
+                                },
+                            )
                             .clickable {
                                 onSearchQueryChanged("")
+                                keyboard?.hide()
                                 onSearchActiveChanged(false)
+                                runCatching { primaryFocusRequester.requestFocus() }
                             },
                     )
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
 
-            // Heading + X SORT dropdown
+            // Heading with REAL synced count + Browse Store + Sort Dropdown
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "MY CLOUD LIBRARY (${state.games.size} GAMES)",
-                    color = CghTokens.TextPrimary,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 1.1.sp,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "MY CLOUD LIBRARY (${state.games.size} GAMES)",
+                        color = CghTokens.TextPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.0.sp,
+                    )
 
-                Box {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(CghTokens.PillRadius))
-                            .background(CghTokens.GlassFillSubtle)
-                            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(CghTokens.PillRadius))
-                            .clickable { sortMenuExpanded = true }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        FaceButtonGlyph("X", CghTokens.TextPrimary, filled = false, size = 16.dp, fontSize = 8.5.sp)
-                        Text(
-                            text = "SORT: ${state.sortOption.displayName.uppercase()}",
-                            color = CghTokens.TextPrimary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.6.sp,
-                        )
-                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = CghTokens.TextSecondary, modifier = Modifier.size(16.dp))
+                    val activeStoreProvider = when (state.activeCategory) {
+                        LibraryCategory.XBOX_CLOUD -> CloudProvider.XBOX_CLOUD
+                        LibraryCategory.GEFORCE_NOW -> CloudProvider.GEFORCE_NOW
+                        LibraryCategory.JIOGAMES -> CloudProvider.JIOGAMES
+                        LibraryCategory.ONEPLAY -> CloudProvider.ONEPLAY
+                        else -> null
                     }
-                    DropdownMenu(
-                        expanded = sortMenuExpanded,
-                        onDismissRequest = { sortMenuExpanded = false },
-                        containerColor = Color(0xF0171A25),
-                    ) {
-                        SortOption.entries.forEach { opt ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = opt.displayName,
-                                        color = if (opt == state.sortOption) CghTokens.CoralSoft else CghTokens.TextPrimary,
-                                        fontWeight = if (opt == state.sortOption) FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                },
-                                onClick = {
-                                    onSortSelected(opt)
-                                    sortMenuExpanded = false
-                                },
+                    if (activeStoreProvider != null) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(CghTokens.PillRadius))
+                                .gamepadFocusable(
+                                    shape = RoundedCornerShape(CghTokens.PillRadius),
+                                    focusedScale = 1.03f,
+                                    borderWidth = 2.dp,
+                                    onActivate = { onBrowseStore(activeStoreProvider) },
+                                )
+                                .background(CghTokens.CyanStart.copy(alpha = 0.16f))
+                                .border(1.dp, CghTokens.CyanStart.copy(alpha = 0.55f), RoundedCornerShape(CghTokens.PillRadius))
+                                .clickable { onBrowseStore(activeStoreProvider) }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = CghTokens.CyanStart, modifier = Modifier.size(13.dp))
+                            Text(
+                                text = "Browse Live ${activeStoreProvider.displayName} Store",
+                                color = CghTokens.CyanStart,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
                             )
                         }
                     }
                 }
+
+                GamepadDropdownButton(
+                    selectedLabel = "SORT: ${state.sortOption.displayName.uppercase()}",
+                    options = SortOption.entries.map { it to it.displayName },
+                    onSelected = onSortSelected,
+                )
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(9.dp))
 
-            // Filter chips row matching screenshot
+            // Filter Pills row with REAL accurate counts
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -230,59 +282,95 @@ fun LibraryScreen(
                     Row(
                         modifier = Modifier
                             .clip(shape)
-                            .background(if (selected) CghTokens.CoralStart.copy(alpha = 0.22f) else CghTokens.GlassFillSubtle)
+                            .gamepadFocusable(
+                                shape = shape,
+                                focusedScale = 1.04f,
+                                borderWidth = 2.dp,
+                                onActivate = { onFilterSelected(filter) },
+                            )
+                            .background(if (selected) CghTokens.CoralStart.copy(alpha = 0.24f) else CghTokens.GlassFillSubtle)
                             .border(
                                 width = 1.dp,
                                 color = if (selected) CghTokens.CoralStart.copy(alpha = 0.85f) else Color(0x22FFFFFF),
                                 shape = shape,
                             )
                             .clickable { onFilterSelected(filter) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(horizontal = 11.dp, vertical = 5.5.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         if (selected) {
                             Icon(Icons.Rounded.Check, contentDescription = null, tint = CghTokens.CoralSoft, modifier = Modifier.size(12.dp))
                         }
                         Text(
-                            text = if (filter in setOf(LibraryFilter.ALL, LibraryFilter.CLOUD, LibraryFilter.INSTALLED, LibraryFilter.FAVORITES)) {
-                                "${filter.label} ($count)"
-                            } else {
-                                filter.label
-                            },
+                            text = "${filter.label} ($count)",
                             color = if (selected) CghTokens.TextPrimary else CghTokens.TextSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
 
-            // 5-column responsive tablet grid
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 175.dp),
-                state = gridState,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(top = 6.dp, bottom = 110.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                itemsIndexed(state.games, key = { _, g -> g.id }) { index, game ->
-                    GameSquareCard(
-                        game = game,
-                        isFocused = index == state.focusedIndex,
-                        showDetailsOverlay = true,
-                        onFocusRequested = { onFocusIndex(index) },
-                        onClick = {
-                            if (index == state.focusedIndex) {
-                                onLaunchGame(game)
+            if (state.games.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(bottom = 110.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = if (state.searchQuery.isNotBlank()) {
+                                "No cloud games matched \"${state.searchQuery}\"."
                             } else {
-                                onFocusIndex(index)
+                                "No cloud games in this filter yet."
+                            },
+                            color = CghTokens.TextSecondary,
+                            fontSize = 13.5.sp,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CloudProvider.entries.forEach { provider ->
+                                Text(
+                                    text = "Open ${provider.displayName} Store",
+                                    color = CghTokens.CyanStart,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(CghTokens.PillRadius))
+                                        .gamepadFocusable(
+                                            shape = RoundedCornerShape(CghTokens.PillRadius),
+                                            onActivate = { onBrowseStore(provider) },
+                                        )
+                                        .background(CghTokens.CyanStart.copy(alpha = 0.16f))
+                                        .clickable { onBrowseStore(provider) }
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                )
                             }
-                        },
-                    )
+                        }
+                    }
+                }
+            } else {
+                // Smooth 5-column responsive tablet grid keyed for 3,000+ titles
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 178.dp),
+                    state = gridState,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 112.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    itemsIndexed(state.games, key = { _, g -> g.id }) { index, game ->
+                        GameSquareCard(
+                            game = game,
+                            showDetailsOverlay = true,
+                            onFocused = { onGameFocused(game) },
+                            onClick = { onLaunchGame(game) },
+                            modifier = Modifier.then(
+                                if (index == 0) Modifier.focusRequester(primaryFocusRequester) else Modifier,
+                            ),
+                        )
+                    }
                 }
             }
         }
